@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl"><head>
-<!-- adm-version:13 -->
+<!-- adm-version:14 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#17110f"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="دعوات">
@@ -484,7 +484,7 @@ var BGS = { silk: "حرير", plain: "سادة", dots: "نقاط", stars: "نج�
 
 var ST = { perm: "",  conn: null, base: "", list: [], id: "", cfg: null, saved: "", guests: [], resp: {}, tab: "pub", gtab: "guests", gfilter: "all", open: {}, menu: false, pending: 0, old: false };
 try { var sp = new URLSearchParams(location.search); if (sp.get("s") && sp.get("e") && sp.get("k")) { localStorage.setItem("adm_conn", JSON.stringify({ e: sp.get("e"), k: sp.get("k"), staff: sp.get("s") })); history.replaceState(null, "", location.pathname); } } catch (e) {}
-try { var sp2 = new URLSearchParams(location.search); if (sp2.get("e") && !sp2.get("s")) { localStorage.setItem("adm_srv", sp2.get("e")); history.replaceState(null, "", location.pathname); } } catch (e) {}
+try { var sp2 = new URLSearchParams(location.search); if (sp2.get("e") && !sp2.get("s")) { localStorage.setItem("adm_srv", sp2.get("e")); try { var oc = JSON.parse(localStorage.getItem("adm_conn") || "null"); if (oc && oc.staff) localStorage.removeItem("adm_conn"); } catch (e2) {} history.replaceState(null, "", location.pathname); } } catch (e) {}
 try { ST.conn = JSON.parse(localStorage.getItem("adm_conn") || "null"); } catch (e) {}
 if (ST.conn && ST.conn.staff) document.body.classList.add("staff");
 (function () { var b = ""; try { b = localStorage.getItem("adm_base") || ""; } catch (e) {} if (!b && /^https?:/.test(location.href)) b = location.href.split(/[?#]/)[0].replace(/[^\/]*$/, "") + "index.html"; ST.base = b; })();
@@ -1001,8 +1001,8 @@ function scanner() {
   }).catch(function (e) { say(e && e.name === "NotAllowedError" ? "لم يُسمح بالكاميرا. فعّلها للموقع من إعدادات المتصفح ثم أعد فتح الماسح، أو استخدم زر التصوير." : "تعذّر تشغيل الكاميرا. استخدم زر التصوير أو البحث بالاسم."); });
 }
 function verLine() {
-  var p = h("p", { class: "mu", style: "text-align:center;font-size:12px;margin:18px 0 6px", text: "إصدار اللوحة 13 · الخادم … · صفحة الدعوة …" });
-  aget("ping").then(function (r) { var v = r.ver || 1; p.textContent = "إصدار اللوحة 13 · الخادم " + v + (v < 6 ? " (قديم – حدّثه)" : " ✓") + " · صفحة الدعوة …"; if (v < 5) p.style.color = "#9a2f2f"; fetch(ST.base + (ST.base.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now(), { cache: "no-store" }).then(function (x) { return x.text(); }).then(function (t) { var m = /inv-version:(\d+)/.exec(t), iv = m ? +m[1] : 0; p.textContent = "إصدار اللوحة 13 · الخادم " + v + (v < 5 ? " (قديم – حدّثه)" : " ✓") + " · صفحة الدعوة " + iv + (iv < 13 ? " (قديمة – ارفع index.html)" : " ✓"); if (iv < 13) p.style.color = "#9a2f2f"; }).catch(function () {}); }).catch(function () {});
+  var p = h("p", { class: "mu", style: "text-align:center;font-size:12px;margin:18px 0 6px", text: "إصدار اللوحة 14 · الخادم … · صفحة الدعوة …" });
+  aget("ping").then(function (r) { var v = r.ver || 1; p.textContent = "إصدار اللوحة 14 · الخادم " + v + (v < 6 ? " (قديم – حدّثه)" : " ✓") + " · صفحة الدعوة …"; if (v < 5) p.style.color = "#9a2f2f"; fetch(ST.base + (ST.base.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now(), { cache: "no-store" }).then(function (x) { return x.text(); }).then(function (t) { var m = /inv-version:(\d+)/.exec(t), iv = m ? +m[1] : 0; p.textContent = "إصدار اللوحة 14 · الخادم " + v + (v < 5 ? " (قديم – حدّثه)" : " ✓") + " · صفحة الدعوة " + iv + (iv < 13 ? " (قديمة – ارفع index.html)" : " ✓"); if (iv < 13) p.style.color = "#9a2f2f"; }).catch(function () {}); }).catch(function () {});
   var box = h("div", { style: "text-align:center" }, p, h("button", { class: "btn ghost sm", text: "فحص الاتصال بالخادم", onclick: function () {
     var pre = h("pre", { style: "white-space:pre-wrap;direction:ltr;text-align:left;font-size:11px;word-break:break-all;margin:8px 0" }); pre.textContent = "جارٍ الفحص…"; box.appendChild(pre);
     var u = apiUrl(), out = "رابط الخادم المستخدم: …" + u.slice(-34) + "\n\n";
