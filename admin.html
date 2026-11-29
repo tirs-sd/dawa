@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl"><head>
-<!-- adm-version:9 -->
+<!-- adm-version:12 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#17110f"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="دعوات">
@@ -202,6 +202,7 @@ function S_RSP() { return sheet_("Responses", ["ts", "inv", "gid", "name", "stat
 
 function S_STF() { return sheet_("Staff", ["inv", "key"]); }
 function staffKey_(inv) { var v = S_STF().getDataRange().getValues(); for (var r = 1; r < v.length; r++) if (String(v[r][0]) === inv) return String(v[r][1]); return ""; }
+function staffPerm_(inv) { var v = S_STF().getDataRange().getValues(); for (var r = 1; r < v.length; r++) if (String(v[r][0]) === inv) return String(v[r][2] || ""); return ""; }
 function canInv_(k, inv) { if (isAdmin_(k)) return true; var sk = staffKey_(String(inv || "")); return !!sk && String(k || "") === sk; }
 function newKey_() { var c = "abcdefghjkmnpqrstuvwxyz23456789", o = ""; for (var i = 0; i < 16; i++) o += c.charAt(Math.floor(Math.random() * c.length)); return o; }
 function isAdmin_(k) { return String(k || "") === ADMIN_KEY && ADMIN_KEY.indexOf("غيّر") !== 0; }
@@ -249,7 +250,7 @@ function latestResp_(inv) {
 function doGet(e) {
   var p = (e && e.parameter) || {}, a = p.a || "get";
   try {
-    if (a === "ping") return out_({ ok: true, ver: 3, admin: isAdmin_(p.k), inv: p.i ? canInv_(p.k, p.i) : false });
+    if (a === "ping") return out_({ ok: true, ver: 5, admin: isAdmin_(p.k), inv: p.i ? canInv_(p.k, p.i) : false, perm: (p.i && !isAdmin_(p.k) && canInv_(p.k, p.i)) ? staffPerm_(String(p.i)) : "" });
     if (a === "get") {
       var id = String(p.i || ""), inv = readInv_(id);
       if (!inv || !inv.cfg) return out_({ ok: false, err: "notfound" });
@@ -284,7 +285,7 @@ function doGet(e) {
     }
     if ((a === "full" || a === "state") && canInv_(p.k, p.i)) { /* staff or admin */ }
     else if (!isAdmin_(p.k)) return out_({ ok: false, err: "auth" });
-    if (a === "staff") { var sk0 = staffKey_(String(p.i || "")); return out_({ ok: true, key: sk0 }); }
+    if (a === "staff") { var sk0 = staffKey_(String(p.i || "")); return out_({ ok: true, key: sk0, perm: staffPerm_(String(p.i || "")) }); }
     if (a === "list") {
       var vs = S_INV().getDataRange().getValues(), list = [], r2;
       for (r2 = 1; r2 < vs.length; r2++) {
@@ -321,13 +322,16 @@ function doPost(e) {
       return out_({ ok: true });
     }
     var id = String(d.i || "");
-    if (!(canInv_(d.k, id) && (a === "save" || a === "guests" || a === "checkin")) && !isAdmin_(d.k)) return out_({ ok: false, err: "auth" });
+    var sp = (!isAdmin_(d.k) && canInv_(d.k, id)) ? staffPerm_(id) : "";
+    if (!(canInv_(d.k, id) && (a === "checkin" || (a === "guests" && sp.indexOf("g") >= 0) || (a === "save" && sp.indexOf("e") >= 0))) && !isAdmin_(d.k)) return out_({ ok: false, err: "auth" });
     if (a === "staffset") {
       if (!readInv_(id)) return out_({ ok: false, err: "notfound" });
       var ss = S_STF(), vs = ss.getDataRange().getValues(), rr;
-      for (rr = vs.length; rr >= 2; rr--) if (String(vs[rr - 1][0]) === id) ss.deleteRow(rr);
-      var nk = d.off ? "" : newKey_(); if (nk) ss.appendRow([id, nk]);
-      return out_({ ok: true, key: nk });
+      var pm = String(d.perm || "").replace(/[^ge]/g, ""), oldk = "", oldp = "";
+      for (rr = vs.length; rr >= 2; rr--) if (String(vs[rr - 1][0]) === id) { oldk = String(vs[rr - 1][1]); oldp = String(vs[rr - 1][2] || ""); ss.deleteRow(rr); }
+      var nk = d.off ? "" : (d.keep && oldk ? oldk : newKey_()); if (!d.perm && d.keep) pm = oldp; if (!d.keep && d.perm == null) pm = "";
+      if (nk) ss.appendRow([id, nk, pm]);
+      return out_({ ok: true, key: nk, perm: nk ? pm : "" });
     }
     if (a === "save") {
       if (!validId_(id)) return out_({ ok: false, err: "badid" });
@@ -417,7 +421,7 @@ var THEMES = { classic: ["عاجي ذهبي", "#b8923f", "#fffaf0"], blush: ["و
 var HEROES = { curtain: "ستائر وثريا", arch: "قوس", frame: "إطار كلاسيكي", floral: "زهور", lantern: "فوانيس", geo: "هندسي", photo: "صورة العروسين", minimal: "بسيط" };
 var BGS = { silk: "حرير", plain: "سادة", dots: "نقاط", stars: "نجوم", arab: "زخرفة", floral: "ورود", waves: "أمواج", marble: "رخام" };
 
-var ST = { conn: null, base: "", list: [], id: "", cfg: null, saved: "", guests: [], resp: {}, tab: "pub", gtab: "guests", gfilter: "all", open: {}, menu: false, pending: 0, old: false };
+var ST = { perm: "",  conn: null, base: "", list: [], id: "", cfg: null, saved: "", guests: [], resp: {}, tab: "pub", gtab: "guests", gfilter: "all", open: {}, menu: false, pending: 0, old: false };
 try { var sp = new URLSearchParams(location.search); if (sp.get("s") && sp.get("e") && sp.get("k")) { localStorage.setItem("adm_conn", JSON.stringify({ e: sp.get("e"), k: sp.get("k"), staff: sp.get("s") })); history.replaceState(null, "", location.pathname); } } catch (e) {}
 try { ST.conn = JSON.parse(localStorage.getItem("adm_conn") || "null"); } catch (e) {}
 if (ST.conn && ST.conn.staff) document.body.classList.add("staff");
@@ -442,7 +446,7 @@ function render() {
   main.appendChild(ST.tab === "pub" ? pubView() : ST.tab === "guests" ? guestsView() : mineView());
   app.appendChild(main);
   if (dirty() && ST.tab === "pub") app.appendChild(h("div", { class: "save" }, h("div", { class: "in" }, h("span", { class: "grow dirty", text: "تعديلات غير منشورة" }), h("button", { class: "lnk", text: "تراجع", onclick: function () { ST.cfg = JSON.parse(ST.saved); render(); } }), h("button", { class: "btn sm", text: "حفظ ونشر", onclick: saveCfg }))));
-  app.appendChild(h("nav", { class: "tabs" }, h("div", { class: "wrap" }, tabBtn("pub", "النشر", "send"), tabBtn("guests", "الضيوف", "users"), ST.conn.staff ? null : tabBtn("mine", "دعواتي", "mail"))));
+  app.appendChild(h("nav", { class: "tabs" }, h("div", { class: "wrap" }, ST.conn.staff && ST.perm.indexOf("e") < 0 ? null : tabBtn("pub", "النشر", "send"), tabBtn("guests", "الضيوف", "users"), ST.conn.staff ? null : tabBtn("mine", "دعواتي", "mail"))));
   window.scrollTo(0, y);
   var nv = $("nav.tabs"); document.documentElement.style.setProperty("--navh", (nv ? nv.offsetHeight : 0) + "px");
   syncSide();
@@ -495,7 +499,7 @@ function advanced() {
 function boot() {
   if (ST.conn.staff) {
     $("#app").textContent = ""; $("#app").appendChild(h("div", { class: "empty", text: "جارٍ التحميل…" }));
-    aget("ping", { i: ST.conn.staff }).then(function (r) { if (!r.inv) throw new Error("الرابط غير صالح أو أُوقف"); return openInv(ST.conn.staff, true); }).catch(function (e) { $("#app").textContent = ""; $("#app").appendChild(h("div", { class: "wrap" }, h("div", { class: "warn", text: "تعذّر الدخول: " + e.message }), h("button", { class: "btn ghost", text: "إلغاء الاتصال", onclick: function () { try { localStorage.removeItem("adm_conn"); } catch (x) {} location.reload(); } }))); });
+    aget("ping", { i: ST.conn.staff }).then(function (r) { if (!r.inv) throw new Error("الرابط غير صالح أو أُوقف"); ST.perm = r.perm || ""; ST.tab = ST.perm.indexOf("e") >= 0 ? "pub" : "guests"; return openInv(ST.conn.staff, true); }).catch(function (e) { $("#app").textContent = ""; $("#app").appendChild(h("div", { class: "wrap" }, h("div", { class: "warn", text: "تعذّر الدخول: " + e.message }), h("button", { class: "btn ghost", text: "إلغاء الاتصال", onclick: function () { try { localStorage.removeItem("adm_conn"); } catch (x) {} location.reload(); } }))); });
     checkHosted(); return;
   }
   $("#app").textContent = ""; $("#app").appendChild(h("div", { class: "empty", text: "جارٍ التحميل…" }));
@@ -510,7 +514,7 @@ function boot() {
 }
 function checkHosted() {
   if (!/^https?:/.test(ST.base)) return;
-  fetch(ST.base + (ST.base.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) { var m = /inv-version:(\d+)/.exec(t); if (!m || +m[1] < 12) { ST.old = true; render(); } }).catch(function () {});
+  fetch(ST.base + (ST.base.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) { var m = /inv-version:(\d+)/.exec(t); if (!m || +m[1] < 13) { ST.old = true; render(); } }).catch(function () {});
 }
 function openInv(id, silent) {
   ST.menu = false;
@@ -657,11 +661,14 @@ function shrink(file, max, cb, lim) {
 }
 function sectionMedia() {
   var c = ST.cfg;
-  return acc("media", "الصورة والموسيقى", (c.photo ? "صورة · " : "") + (c.audio ? "موسيقى" : "نغمة افتراضية"), function () {
+  return acc("media", "الصورة والموسيقى", (c.photo ? "صورة · " : "") + (c.audio ? (/youtu/.test(c.audio) ? "يوتيوب" : "موسيقى") : "نغمة افتراضية"), function () {
     var pf = h("input", { type: "file", accept: "image/*", onchange: function () { var f = pf.files[0]; if (f) shrink(f, 900, function (d) { c.photo = d; render(); toast("أُضيفت الصورة"); }); } });
     var af = h("input", { type: "file", accept: "audio/*", onchange: function () { var f = af.files[0]; if (!f) return; if (f.size > 520 * 1024) { toast("الملف أكبر من 500 ك.ب، اختر مقطعاً أقصر أو ضع رابطاً", 1); return; } var r = new FileReader(); r.onload = function () { c.audio = r.result; render(); toast("أُضيفت الموسيقى"); }; r.readAsDataURL(f); } });
     return [h("label", { class: "f", text: "صورة العروسين (تظهر في الدعوة)" }), pf, c.photo ? h("div", { class: "row", style: "margin-top:6px" }, h("span", { class: "mu", text: /^data:/.test(c.photo) ? "صورة مرفوعة ✓" : c.photo.slice(0, 40) }), h("button", { class: "btn red sm", text: "إزالة", onclick: function () { c.photo = ""; render(); } })) : null, fld("أو رابط صورة", function () { return /^data:/.test(c.photo) ? "" : c.photo; }, function (v) { c.photo = v; }, "url", "https://…"),
-      h("label", { class: "f", text: "موسيقى (ملف حتى 500 ك.ب)" }), af, c.audio ? h("div", { class: "row", style: "margin-top:6px" }, h("span", { class: "mu", text: /^data:/.test(c.audio) ? "موسيقى مرفوعة ✓" : c.audio.slice(0, 40) }), h("button", { class: "btn red sm", text: "إزالة", onclick: function () { c.audio = ""; render(); } })) : h("p", { class: "mu", text: "بدون ملف تُعزف نغمة افتراضية هادئة." }), fld("أو رابط مباشر لملف صوتي mp3", function () { return /^data:/.test(c.audio) ? "" : c.audio; }, function (v) { c.audio = v; }, "url", "https://…/song.mp3"),
+      h("label", { class: "f", text: "موسيقى (ملف حتى 500 ك.ب)" }), af, c.audio ? h("div", { class: "row", style: "margin-top:6px" }, h("span", { class: "mu", text: /^data:/.test(c.audio) ? "موسيقى مرفوعة ✓" : c.audio.slice(0, 40) }), h("button", { class: "btn red sm", text: "إزالة", onclick: function () { c.audio = ""; render(); } })) : h("p", { class: "mu", text: "بدون ملف تُعزف نغمة افتراضية هادئة." }), fld("أو رابط يوتيوب / رابط mp3", function () { return /^data:/.test(c.audio) ? "" : c.audio; }, function (v) { c.audio = v; }, "url", "https://youtu.be/… أو https://…/song.mp3"),
+      h("div", { class: "card", style: "margin:10px 0;padding:12px" }, h("b", { text: "🎶 أغاني زفاف سودانية" }), h("p", { class: "mu", style: "margin:4px 0 8px", text: "اضغط أي خيار ليفتح يوتيوب، اختر الأغنية، انسخ رابطها والصقه في الخانة أعلاه. تُعزف داخل الدعوة عند الفتح، وللضيف زر لإيقافها." }),
+        h("div", { style: "display:flex;flex-wrap:wrap;gap:6px" }, ["زفة العروس السودانية", "اغاني الجرتق", "اغاني عرسان سودانية", "اغاني الدلوكة والرقيص", "حنان بلوبلو اغاني اعراس", "ندى القلعة اغاني اعراس", "محمد وردي اغاني رومانسية", "الكابلي اغاني رومانسية"].map(function (q) { return h("a", { class: "btn ghost sm", href: "https://www.youtube.com/results?search_query=" + encodeURIComponent(q), target: "_blank", rel: "noopener", text: q }); })),
+        h("p", { class: "mu", style: "margin:8px 0 0;font-size:12px", text: "ملاحظة: بعض الفيديوهات يمنع أصحابها تشغيلها خارج يوتيوب، فاختر غيرها إن لم تعمل في المعاينة." })),
       h("label", { class: "f", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", style: "width:auto", checked: c.autoscroll !== false, onchange: function (e) { c.autoscroll = e.target.checked; markDirty(); } }), "تمرير تلقائي للدعوة عند فتحها")];
   });
 }
@@ -718,13 +725,19 @@ function launchCard() {
   return h("div", { class: "card" }, h("h3", { text: "جاهزية الدعوة " + n + "/" + steps.length }), h("div", { class: "bar" }, h("i", { style: "width:" + Math.round(n / steps.length * 100) + "%" })), h("ul", { class: "ck" }, steps.map(function (x) { return h("li", { class: x[1] ? "ok" : "" }, h("b", { text: x[1] ? "✓" : "" }), h("span", { text: x[0] })); })));
 }
 function staffCard() {
-  var box = h("div", { class: "card" }, h("h3", { text: "رابط متابعة لشخص آخر" }), h("p", { class: "mu", text: "أعطِ العميل أو منظّم الحفل رابطاً خاصاً بهذه الدعوة فقط: يتابع الضيوف والردود، يعدّل الدعوة، ويقرأ الباركود عند الباب، دون أن يرى دعواتك الأخرى." }));
-  if (!ST.stf || ST.stf.id !== ST.id) { ST.stf = { id: ST.id, key: null }; aget("staff", { i: ST.id }).then(function (r) { if (!ST.stf || ST.stf.id !== ST.id) return; if (r.ok) ST.stf.key = r.key || ""; else ST.stf.err = true; render(); }).catch(function () { if (ST.stf) { ST.stf.err = true; render(); } }); box.appendChild(h("p", { class: "mu", text: "…" })); return box; }
+  var box = h("div", { class: "card" }, h("h3", { text: "رابط متابعة لشخص آخر" }), h("p", { class: "mu", text: "أعطِ العميل أو منظّم الحفل رابطاً خاصاً بهذه الدعوة فقط: أنت تحدد ما يستطيعه: المتابعة وقراءة الباركود دائماً، وإضافة الضيوف أو تعديل الدعوة إذا فعّلتها. لا يرى دعواتك الأخرى، ويمكنك إيقاف رابطه في أي لحظة." }));
+  if (!ST.stf || ST.stf.id !== ST.id) { ST.stf = { id: ST.id, key: null }; aget("staff", { i: ST.id }).then(function (r) { if (!ST.stf || ST.stf.id !== ST.id) return; if (r.ok) { ST.stf.key = r.key || ""; ST.stf.perm = r.perm || ""; } else ST.stf.err = true; render(); }).catch(function () { if (ST.stf) { ST.stf.err = true; render(); } }); box.appendChild(h("p", { class: "mu", text: "…" })); return box; }
   if (ST.stf.err) { box.appendChild(h("p", { style: "color:#9a2f2f;font-weight:700;margin:8px 0", text: "الخادم لا يدعم روابط المتابعة بعد: كود Code.gs المنشور قديم." })); box.appendChild(h("p", { class: "mu", text: "افتح Apps Script ← امسح الكود القديم والصق ملف Code.gs الجديد ← غيّر ADMIN_KEY لمفتاحك ← نشر ← إدارة عمليات النشر ← قلم التعديل ← إصدار جديد ← نشر. بعدها أعد فتح هذه الصفحة." })); box.appendChild(h("button", { class: "btn ghost sm", text: "إعادة المحاولة", onclick: function () { ST.stf = null; render(); } })); return box; }
   if (ST.stf.key === null) { box.appendChild(h("p", { class: "mu", text: "…" })); return box; }
   function set(off) { apost({ a: "staffset", i: ST.id, off: off ? 1 : 0 }).then(function (r) { if (!r.ok) { toast("تعذّر", 1); return; } ST.stf.key = r.key; render(); toast(off ? "أُوقف الرابط" : "تم"); }); }
   if (ST.stf.key) {
     var url = location.href.split(/[?#]/)[0] + "?s=" + ST.id + "&e=" + ST.conn.e + "&k=" + ST.stf.key;
+    var pm = ST.stf.perm || "";
+    function tg(ch, label) { var cb = h("input", { type: "checkbox" }); cb.checked = pm.indexOf(ch) >= 0; cb.onchange = function () { var n = (pm.replace(ch, "") + (cb.checked ? ch : "")); apost({ a: "staffset", i: ST.id, keep: 1, perm: n || "-" }).then(function (r) { if (!r.ok) { toast("تعذّر", 1); cb.checked = !cb.checked; return; } ST.stf.perm = r.perm || ""; toast("تم تحديث الصلاحيات"); render(); }); }; return h("label", { class: "row", style: "gap:8px;margin:6px 0" }, cb, h("span", { text: label })); }
+    box.appendChild(h("p", { class: "mu", style: "margin:10px 0 2px;font-weight:700", text: "ماذا يستطيع صاحب الرابط أن يفعل؟" }));
+    box.appendChild(h("p", { class: "mu", style: "margin:0", text: "دائماً: يرى الضيوف والردود ويقرأ الباركود ويسجّل الوصول." }));
+    box.appendChild(tg("g", "يضيف الضيوف ويعدّلهم ويحذفهم"));
+    box.appendChild(tg("e", "يعدّل تفاصيل الدعوة (الأسماء، الموعد، المكان، التصميم)"));
     box.appendChild(h("input", { readonly: true, value: url, onclick: function (e) { e.target.select(); } }));
     box.appendChild(h("div", { class: "row", style: "margin-top:8px;gap:8px;flex-wrap:wrap" }, h("button", { class: "btn gold sm", text: "نسخ الرابط", onclick: function () { copyText(url); toast("نُسخ الرابط"); } }), h("button", { class: "btn ghost sm", text: "رابط جديد (يلغي القديم)", onclick: function () { set(false); } }), h("button", { class: "btn red sm", text: "إيقاف", onclick: function () { if (confirm("إيقاف الرابط؟")) set(true); } })));
   } else box.appendChild(h("button", { class: "btn gold", text: "إنشاء رابط متابعة", onclick: function () { set(false); } }));
@@ -735,6 +748,7 @@ function guestMenu(g) {
   function item(i, t, fn, red) { box.appendChild(h("button", { class: "mi" + (red ? " red" : ""), onclick: function () { md.remove(); fn(); } }, ic(i), t)); }
   box.appendChild(h("h3", { text: g.name, style: "margin:0 0 6px" }));
   item("check", g.arrived ? "إلغاء تسجيل الوصول" : "تسجيل وصول", function () { checkin(g.id, !!g.arrived).then(function () { render(); }); });
+  if (ST.conn.staff && ST.perm.indexOf("g") < 0) { document.body.appendChild(md); return; }
   item("copy", "نسخ رسالة الدعوة", function () { copyText(waText(g)); toast("نُسخت الرسالة"); });
   item("copy", "نسخ رابط الضيف فقط", function () { copyText(guestLink(g)); toast("نُسخ الرابط"); });
   item("users", "المجموعة" + (g.grp ? " (" + g.grp + ")" : ""), function () { var v = prompt("مجموعة الضيف (مثل: العائلة، الأصدقاء، العمل)", g.grp || ""); if (v !== null) { g.grp = v.trim().slice(0, 40); saveGuests(); render(); } });
@@ -807,7 +821,7 @@ function guestList() {
   ST.guests.forEach(function (g) { var r = gstat(g); if (g.opened) opened++; if (g.arrived) arrived++; if (r && r.status === "yes") ppl += r.count || 1; else if (r && r.status === "no") no++; else wait++; });
   for (k in ST.resp) { if (!ST.guests.some(function (g) { return g.id === k || "n:" + g.name.toLowerCase() === k; })) { var r2 = ST.resp[k]; if (r2.status === "yes") ppl += r2.count || 1; else no++; } }
   w.appendChild(h("div", { class: "stats" }, stat("ok", ppl, "سيحضر"), stat("bad", no, "اعتذروا"), stat("wait", wait, "لم يردّوا"), stat("", opened, "فتحوا"), stat("ok", arrived, "وصلوا")));
-  w.appendChild(h("div", { class: "row", style: "margin:4px 0 10px" }, h("button", { class: "btn grow", onclick: addGuest }, ic("plus"), "أضف ضيفاً"), h("button", { class: "btn ghost grow", text: "الصق قائمة", onclick: pasteList }), h("button", { class: "btn ghost grow", text: "إرسال جماعي", onclick: bulkSend }), h("button", { class: "ic", title: "ماسح الباب", onclick: scanner }, ic("qr")), h("button", { class: "ic", title: "تحديث", onclick: function () { loadState().then(function () { toast("تم التحديث"); }); } }, ic("refresh"))));
+  if (!ST.conn.staff || ST.perm.indexOf("g") >= 0) w.appendChild(h("div", { class: "row", style: "margin:4px 0 10px" }, h("button", { class: "btn grow", onclick: addGuest }, ic("plus"), "أضف ضيفاً"), h("button", { class: "btn ghost grow", text: "الصق قائمة", onclick: pasteList }), h("button", { class: "btn ghost grow", text: "إرسال جماعي", onclick: bulkSend }), h("button", { class: "ic", title: "ماسح الباب", onclick: scanner }, ic("qr")), h("button", { class: "ic", title: "تحديث", onclick: function () { loadState().then(function () { toast("تم التحديث"); }); } }, ic("refresh"))));
   var F = [["all", "الكل"], ["yes", "سيحضرون"], ["no", "اعتذروا"], ["wait", "لم يردّوا"], ["unopen", "لم يفتحوا"], ["arrived", "وصلوا"]];
   var GR = []; ST.guests.forEach(function (g) { if (g.grp && GR.indexOf(g.grp) < 0) GR.push(g.grp); });
   if (GR.length) w.appendChild(h("div", { class: "chips" }, [""].concat(GR).map(function (x) { return h("button", { class: "chip" + ((ST.ggrp || "") === x ? " on" : ""), text: x || "كل المجموعات", onclick: function () { ST.ggrp = x; render(); } }); })));
@@ -889,8 +903,8 @@ function scanner() {
   }).catch(function (e) { say(e && e.name === "NotAllowedError" ? "لم يُسمح بالكاميرا. فعّلها للموقع من إعدادات المتصفح ثم أعد فتح الماسح، أو استخدم زر التصوير." : "تعذّر تشغيل الكاميرا. استخدم زر التصوير أو البحث بالاسم."); });
 }
 function verLine() {
-  var p = h("p", { class: "mu", style: "text-align:center;font-size:12px;margin:18px 0 6px", text: "إصدار اللوحة 9 · الخادم … · صفحة الدعوة …" });
-  aget("ping").then(function (r) { var v = r.ver || 1; p.textContent = "إصدار اللوحة 9 · الخادم " + v + (v < 3 ? " (قديم – حدّثه)" : " ✓") + " · صفحة الدعوة …"; if (v < 3) p.style.color = "#9a2f2f"; fetch(ST.base + (ST.base.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now(), { cache: "no-store" }).then(function (x) { return x.text(); }).then(function (t) { var m = /inv-version:(\d+)/.exec(t), iv = m ? +m[1] : 0; p.textContent = "إصدار اللوحة 9 · الخادم " + v + (v < 3 ? " (قديم – حدّثه)" : " ✓") + " · صفحة الدعوة " + iv + (iv < 12 ? " (قديمة – ارفع index.html)" : " ✓"); if (iv < 12) p.style.color = "#9a2f2f"; }).catch(function () {}); }).catch(function () {});
+  var p = h("p", { class: "mu", style: "text-align:center;font-size:12px;margin:18px 0 6px", text: "إصدار اللوحة 12 · الخادم … · صفحة الدعوة …" });
+  aget("ping").then(function (r) { var v = r.ver || 1; p.textContent = "إصدار اللوحة 12 · الخادم " + v + (v < 5 ? " (قديم – حدّثه)" : " ✓") + " · صفحة الدعوة …"; if (v < 5) p.style.color = "#9a2f2f"; fetch(ST.base + (ST.base.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now(), { cache: "no-store" }).then(function (x) { return x.text(); }).then(function (t) { var m = /inv-version:(\d+)/.exec(t), iv = m ? +m[1] : 0; p.textContent = "إصدار اللوحة 12 · الخادم " + v + (v < 5 ? " (قديم – حدّثه)" : " ✓") + " · صفحة الدعوة " + iv + (iv < 13 ? " (قديمة – ارفع index.html)" : " ✓"); if (iv < 13) p.style.color = "#9a2f2f"; }).catch(function () {}); }).catch(function () {});
   var box = h("div", { style: "text-align:center" }, p, h("button", { class: "btn ghost sm", text: "فحص الاتصال بالخادم", onclick: function () {
     var pre = h("pre", { style: "white-space:pre-wrap;direction:ltr;text-align:left;font-size:11px;word-break:break-all;margin:8px 0" }); pre.textContent = "جارٍ الفحص…"; box.appendChild(pre);
     var u = apiUrl(), out = "رابط الخادم المستخدم: …" + u.slice(-34) + "\n\n";

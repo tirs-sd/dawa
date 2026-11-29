@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><!-- inv-version:12 --><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta property="og:type" content="website">
+<html lang="ar" dir="rtl"><head><!-- inv-version:13 --><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta property="og:type" content="website">
 <meta property="og:site_name" content="دعوة زفاف">
 <meta property="og:locale" content="ar_AR">
 <meta property="og:title" content="💍 دعوة زفاف — يسرّنا حضوركم">
@@ -902,7 +902,14 @@ window.__boot = function (REMOTE) {
 
   /* ---- music + auto-scroll ---- */
   var bgm = null, SPEED = 50, auto = { on: false, raf: 0, last: 0, acc: 0 };
-  if (CONFIG.audio && !/^data:/.test(CONFIG.audio)) {
+  var YT = (/(?:youtu\.be\/|[?&]v=|embed\/|shorts\/)([\w-]{11})/.exec(String(CONFIG.audio || "")) || [])[1];
+  if (YT) {
+    var ytf = null, mb = $("#musicBtn");
+    function ytc(fn) { try { ytf && ytf.contentWindow.postMessage(JSON.stringify({ event: "command", func: fn, args: [] }), "*"); } catch (e) {} }
+    bgm = { paused: true,
+      play: function () { if (!ytf) { ytf = document.createElement("iframe"); ytf.allow = "autoplay; encrypted-media"; ytf.setAttribute("aria-hidden", "true"); ytf.tabIndex = -1; ytf.style.cssText = "position:fixed;left:0;bottom:0;width:200px;height:120px;opacity:.01;pointer-events:none;border:0;z-index:-1"; ytf.src = "https://www.youtube.com/embed/" + YT + "?autoplay=1&loop=1&playlist=" + YT + "&playsinline=1&controls=0&enablejsapi=1&rel=0"; document.body.appendChild(ytf); } else ytc("playVideo"); this.paused = false; mb.setAttribute("aria-pressed", "true"); return Promise.resolve(); },
+      pause: function () { ytc("pauseVideo"); this.paused = true; mb.setAttribute("aria-pressed", "false"); } };
+  } else if (CONFIG.audio && !/^data:/.test(CONFIG.audio)) {
     try { bgm = new Audio(CONFIG.audio); bgm.loop = true; bgm.addEventListener("play", function () { $("#musicBtn").setAttribute("aria-pressed", "true"); }); bgm.addEventListener("pause", function () { $("#musicBtn").setAttribute("aria-pressed", "false"); }); } catch (e) { bgm = null; }
   } else if (CONFIG.audio) {
     try {
