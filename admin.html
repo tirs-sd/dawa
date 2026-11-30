@@ -239,7 +239,7 @@ function S_RSP() { return sheet_("Responses", ["ts", "inv", "gid", "name", "stat
 function S_STF() { return sheet_("Staff", ["inv", "key"]); }
 function staffKey_(inv) { var v = S_STF().getDataRange().getValues(); for (var r = 1; r < v.length; r++) if (String(v[r][0]) === inv) return String(v[r][1]); return ""; }
 function staffPerm_(inv) { var v = S_STF().getDataRange().getValues(); for (var r = 1; r < v.length; r++) if (String(v[r][0]) === inv) return String(v[r][2] || ""); return ""; }
-function S_ACC() { return sheet_("Accounts", ["user", "salt", "hash", "name", "max", "active", "created", "role", "phone", "autopub", "reqreset"]); }
+function S_ACC() { return sheet_("Accounts", ["user", "salt", "hash", "name", "max", "active", "created", "role", "phone", "autopub", "reqreset", "email"]); }
 function S_SET() { return sheet_("Settings", ["key", "value"]); }
 function settings_() { var v = S_SET().getDataRange().getValues(), o = {}; for (var r = 1; r < v.length; r++) o[String(v[r][0])] = String(v[r][1]); return o; }
 function setSetting_(k, val) { var s = S_SET(), v = s.getDataRange().getValues(); for (var r = 1; r < v.length; r++) if (String(v[r][0]) === k) { s.getRange(r + 1, 2, 1, 1).setValues([[String(val)]]); return; } s.appendRow([k, String(val)]); }
@@ -249,8 +249,9 @@ function rate_(key, max, secs) { var cc = CacheService.getScriptCache(), n = Num
 function S_SES() { return sheet_("Sessions", ["token", "user", "exp"]); }
 function S_OWN() { return sheet_("Owners", ["inv", "user", "rel"]); }
 function hash_(salt, pw) { return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + "|" + pw, Utilities.Charset.UTF_8)); }
-function accGet_(u) { var v = S_ACC().getDataRange().getValues(); for (var r = 1; r < v.length; r++) if (String(v[r][0]) === u) return { row: r + 1, user: u, salt: String(v[r][1]), hash: String(v[r][2]), name: String(v[r][3]), max: Number(v[r][4]) || 0, st: String(v[r][5] || "1"), active: String(v[r][5] || "1") === "1", created: String(v[r][6] || ""), role: String(v[r][7] || ""), phone: String(v[r][8] || ""), autopub: String(v[r][9] || "") === "1", reqreset: String(v[r][10] || "") }; return null; }
-function accRow_(o) { return [o.user, o.salt, o.hash, o.name, o.max, o.st, o.created, o.role || "", o.phone || "", o.autopub ? "1" : "0", o.reqreset || ""]; }
+function accGet_(u) { var v = S_ACC().getDataRange().getValues(); for (var r = 1; r < v.length; r++) if (String(v[r][0]) === u) return { row: r + 1, user: u, salt: String(v[r][1]), hash: String(v[r][2]), name: String(v[r][3]), max: Number(v[r][4]) || 0, st: String(v[r][5] || "1"), active: String(v[r][5] || "1") === "1", created: String(v[r][6] || ""), role: String(v[r][7] || ""), phone: String(v[r][8] || ""), autopub: String(v[r][9] || "") === "1", reqreset: String(v[r][10] || ""), email: String(v[r][11] || "") }; return null; }
+function accByEmail_(em) { em = String(em || "").trim().toLowerCase(); if (!em) return null; var v = S_ACC().getDataRange().getValues(); for (var r = 1; r < v.length; r++) if (String(v[r][11] || "").toLowerCase() === em) return accGet_(String(v[r][0])); return null; }
+function accRow_(o) { return [o.user, o.salt, o.hash, o.name, o.max, o.st, o.created, o.role || "", o.phone || "", o.autopub ? "1" : "0", o.reqreset || "", o.email || ""]; }
 function sessAdmin_(k) { var u = sessUser_(k), a = u && accGet_(u); return !!(a && a.role === "admin"); }
 function sessUser_(k) { k = String(k || ""); if (k.length < 24) return ""; var v = S_SES().getDataRange().getValues(); for (var r = 1; r < v.length; r++) if (String(v[r][0]) === k) { if (Number(v[r][2]) < Date.now()) return ""; var a = accGet_(String(v[r][1])); return a && a.active ? a.user : ""; } return ""; }
 function killSessions_(u) { var s = S_SES(), v = s.getDataRange().getValues(); for (var r = v.length - 1; r >= 1; r--) if (String(v[r][1]) === u || Number(v[r][2]) < Date.now()) s.deleteRow(r + 1); }
@@ -306,7 +307,7 @@ function latestResp_(inv) {
 function doGet(e) {
   var p = (e && e.parameter) || {}, a = p.a || "get";
   try {
-    if (a === "ping") { var st1 = settings_(); return out_({ ok: true, ver: 10, brand: brand_(), reg: st1.reg !== "0", wa: st1.wa || "", cc: st1.cc || "966", admin: isAdmin_(p.k), acct: (function () { if (isAdmin_(p.k)) return null; var u = sessUser_(p.k), a = u && accGet_(u); return a ? { user: u, name: a.name, max: a.max, n: ownedCount_(u) } : null; })(), me: (function () { var u = sessUser_(p.k), a = u && accGet_(u); return a ? { user: u, name: a.name, role: a.role } : null; })(), inv: p.i ? canInv_(p.k, p.i) : false, perm: (p.i && !isAdmin_(p.k) && !isOwner_(p.k, p.i) && canInv_(p.k, p.i)) ? staffPerm_(String(p.i)) : "" }); }
+    if (a === "ping") { var st1 = settings_(); return out_({ ok: true, ver: 11, brand: brand_(), reg: st1.reg !== "0", wa: st1.wa || "", cc: st1.cc || "966", admin: isAdmin_(p.k), acct: (function () { if (isAdmin_(p.k)) return null; var u = sessUser_(p.k), a = u && accGet_(u); return a ? { user: u, name: a.name, max: a.max, n: ownedCount_(u) } : null; })(), me: (function () { var u = sessUser_(p.k), a = u && accGet_(u); return a ? { user: u, name: a.name, role: a.role } : null; })(), inv: p.i ? canInv_(p.k, p.i) : false, perm: (p.i && !isAdmin_(p.k) && !isOwner_(p.k, p.i) && canInv_(p.k, p.i)) ? staffPerm_(String(p.i)) : "" }); }
     if (a === "get") {
       var id = String(p.i || ""), inv = readInv_(id);
       if (!inv || !inv.cfg) return out_({ ok: false, err: "notfound" });
@@ -346,7 +347,7 @@ function doGet(e) {
     else if (!isAdmin_(p.k)) return out_({ ok: false, err: "auth" });
     if (a === "accs") {
       var av = S_ACC().getDataRange().getValues(), al = [];
-      for (var ar = 1; ar < av.length; ar++) { var ast = String(av[ar][5] || "1"); al.push({ user: String(av[ar][0]), name: String(av[ar][3]), max: Number(av[ar][4]) || 0, st: ast, active: ast === "1", created: String(av[ar][6] || ""), role: String(av[ar][7] || ""), phone: String(av[ar][8] || ""), autopub: String(av[ar][9] || "") === "1", reqreset: String(av[ar][10] || ""), n: ownedCount_(String(av[ar][0])) }); }
+      for (var ar = 1; ar < av.length; ar++) { var ast = String(av[ar][5] || "1"); al.push({ user: String(av[ar][0]), name: String(av[ar][3]), max: Number(av[ar][4]) || 0, st: ast, active: ast === "1", created: String(av[ar][6] || ""), role: String(av[ar][7] || ""), phone: String(av[ar][8] || ""), autopub: String(av[ar][9] || "") === "1", reqreset: String(av[ar][10] || ""), email: String(av[ar][11] || ""), n: ownedCount_(String(av[ar][0])) }); }
       return out_({ ok: true, list: al });
     }
     if (a === "settings") { var s9 = settings_(); return out_({ ok: true, s: { bn: s9.bn || "", bs: s9.bs || "", bl: s9.bl || "", reg: s9.reg !== "0", wa: s9.wa || "", cc: s9.cc || "966", defmax: Number(s9.defmax) || 3, defauto: s9.defauto === "1", def: { n: BRAND_NAME, s: BRAND_SUB } } }); }
@@ -399,20 +400,31 @@ function doPost(e) {
     }
     if (a === "register") {
       var rs = settings_(); if (rs.reg === "0") return out_({ ok: false, err: "closed" });
-      var ru = String(d.u || "").trim().toLowerCase(), rph = digits_(d.phone), rn = clip_(String(d.name || "").trim(), 60), rp = String(d.p || "");
+      var ru = String(d.u || "").trim().toLowerCase(), rph = digits_(d.phone), rem = String(d.email || "").trim().toLowerCase(), rn = clip_(String(d.name || "").trim(), 60), rp = String(d.p || "");
       if (!rn) return out_({ ok: false, err: "noname" });
       if (!/^[a-z0-9._-]{3,30}$/.test(ru)) return out_({ ok: false, err: "baduser" });
       if (rp.length < 6) return out_({ ok: false, err: "short" });
       if (rph.length < 8) return out_({ ok: false, err: "badphone" });
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(rem) || rem.length > 80) return out_({ ok: false, err: "bademail" });
+      if (accByEmail_(rem)) return out_({ ok: false, err: "emailtaken" });
       if (!rate_("rg_" + rph, 3, 3600)) return out_({ ok: false, err: "limit" });
       if (accGet_(ru)) return out_({ ok: false, err: "taken" });
       var rsalt = newKey_();
-      S_ACC().appendRow(accRow_({ user: ru, salt: rsalt, hash: hash_(rsalt, rp), name: rn, max: Number(rs.defmax) || 3, st: "p", created: String(Date.now()), role: "", phone: rph, autopub: rs.defauto === "1", reqreset: "" }));
+      S_ACC().appendRow(accRow_({ user: ru, salt: rsalt, hash: hash_(rsalt, rp), name: rn, max: Number(rs.defmax) || 3, st: "p", created: String(Date.now()), role: "", phone: rph, autopub: rs.defauto === "1", reqreset: "", email: rem }));
       return out_({ ok: true });
     }
     if (a === "forgot") {
-      var fu = String(d.u || "").trim().toLowerCase(), fph = digits_(d.phone), fa = accGet_(fu);
-      if (!rate_("fg_" + fu, 5, 3600)) return out_({ ok: true });
+      var fid = String(d.u || "").trim().toLowerCase(), fph = digits_(d.phone), fa = fid.indexOf("@") > 0 ? accByEmail_(fid) : accGet_(fid);
+      if (!rate_("fg_" + fid, 5, 3600)) return out_({ ok: true });
+      if (fa && fa.email) {
+        var tmp = newKey_().replace(/[^A-Za-z0-9]/g, "").slice(0, 8), tsalt = newKey_();
+        try {
+          var site = /^https:\/\//.test(String(d.site || "")) ? String(d.site) : "";
+          MailApp.sendEmail(fa.email, "كلمة المرور الجديدة - " + brand_().n, "مرحباً " + fa.name + "،\n\nطلبتَ استرجاع كلمة المرور.\nاسم المستخدم: " + fa.user + "\nكلمة المرور المؤقتة: " + tmp + "\n" + (site ? "\nرابط الدخول: " + site + "\n" : "") + "\nادخل بها ثم غيّرها من القائمة. إن لم تطلب هذا فتجاهل الرسالة.");
+          S_ACC().getRange(fa.row, 2, 1, 2).setValues([[tsalt, hash_(tsalt, tmp)]]); S_ACC().getRange(fa.row, 11, 1, 1).setValues([[""]]); killSessions_(fa.user);
+          return out_({ ok: true, mailed: true });
+        } catch (me) { S_ACC().getRange(fa.row, 11, 1, 1).setValues([[String(Date.now())]]); return out_({ ok: true }); }
+      }
       if (fa && fa.phone && fph.length >= 8 && digits_(fa.phone).slice(-9) === fph.slice(-9)) S_ACC().getRange(fa.row, 11, 1, 1).setValues([[String(Date.now())]]);
       return out_({ ok: true });
     }
@@ -458,6 +470,7 @@ function doPost(e) {
       if (pw) { o.salt = newKey_(); o.hash = hash_(o.salt, pw); o.reqreset = ""; }
       if (d.name != null) o.name = clip_(d.name, 60);
       if (d.phone != null) o.phone = digits_(d.phone);
+      if (d.email != null) { var em2 = String(d.email).trim().toLowerCase(); if (em2 && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em2)) return out_({ ok: false, err: "bademail" }); o.email = em2; }
       if (a === "accset") {
         if (d.max != null) o.max = Math.max(1, Math.min(500, Number(d.max) || 3));
         if (d.autopub != null) o.autopub = !!d.autopub;
@@ -466,7 +479,7 @@ function doPost(e) {
         if (ex && ex.role === "admin" && o.st !== "1") return out_({ ok: false, err: "admin" });
       }
       var sa = S_ACC();
-      if (ex) sa.getRange(ex.row, 1, 1, 11).setValues([accRow_(o)]); else sa.appendRow(accRow_(o));
+      if (ex) sa.getRange(ex.row, 1, 1, 12).setValues([accRow_(o)]); else sa.appendRow(accRow_(o));
       if (ex && (pw || o.st !== "1")) killSessions_(au);
       return out_({ ok: true });
     }
@@ -576,7 +589,7 @@ var BGS = { silk: "حرير", plain: "سادة", dots: "نقاط", stars: "نج�
 
 var ST = { perm: "",  conn: null, base: "", list: [], id: "", cfg: null, saved: "", guests: [], resp: {}, tab: "pub", gtab: "guests", gfilter: "all", open: {}, menu: false, pending: 0, old: false };
 try { var sp = new URLSearchParams(location.search); if (sp.get("s") && sp.get("e") && sp.get("k")) { localStorage.setItem("adm_conn", JSON.stringify({ e: sp.get("e"), k: sp.get("k"), staff: sp.get("s") })); history.replaceState(null, "", location.pathname); } } catch (e) {}
-try { var sp2 = new URLSearchParams(location.search); if (sp2.get("reg") && sp2.get("e")) ST.lm = "register";
+try { var sp2 = new URLSearchParams(location.search); if (sp2.get("reg") && sp2.get("e")) ST.lm = "register"; if (sp2.get("setup")) { ST.lm = "owner"; history.replaceState(null, "", location.pathname); }
   if (sp2.get("e") && !sp2.get("s")) { localStorage.setItem("adm_srv", sp2.get("e")); try { var oc = JSON.parse(localStorage.getItem("adm_conn") || "null"); if (oc && oc.staff) localStorage.removeItem("adm_conn"); } catch (e2) {} history.replaceState(null, "", location.pathname); } } catch (e) {}
 try { ST.conn = JSON.parse(localStorage.getItem("adm_conn") || "null"); } catch (e) {}
 if (ST.conn && ST.conn.staff) document.body.classList.add("staff");
@@ -600,7 +613,7 @@ function openSheet(title, nodes) { var md; md = h("div", { class: "modal", oncli
 function brandHero(sub) { return h("div", { style: "text-align:center;margin:26px 0 8px;display:flex;flex-direction:column;align-items:center;gap:6px" }, h("div", { style: "transform:scale(1.7);margin:14px 0 18px" }, logoEl()), h("b", { style: "font-size:26px;font-weight:800", text: BR.n }), h("p", { class: "mu", style: "margin:0", text: sub })); }
 function srvField() { return h("input", { type: "url", dir: "ltr", placeholder: "رابط النظام (ينتهي بـ /exec)" }); }
 function srvFrom(sid, inp) { if (sid) return sid; var m = inp && /\/macros\/s\/([A-Za-z0-9_\-]+)\/exec/.exec(inp.value.trim()); return m ? m[1] : ""; }
-function setupView() { var m = ST.lm || (srvId() ? "login" : "owner"); if (m === "owner") return ownerSetupView(); if (m === "register") return registerView(); return loginView(); }
+function setupView() { var m = ST.lm || "login"; if (m === "owner") return ownerSetupView(); if (m === "register") return registerView(); return loginView(); }
 function loginView() {
   var sid = srvId(); if (sid) pingBrand(sid);
   var u = h("input", { type: "text", dir: "ltr", autocomplete: "username", placeholder: "اسم المستخدم", autocapitalize: "none" }), p = h("input", { type: "password", autocomplete: "current-password", placeholder: "كلمة المرور" }), msg = h("div", { class: "warn", hidden: true }), srv = sid ? null : srvField(), btn;
@@ -621,36 +634,36 @@ function loginView() {
   return h("div", { class: "wrap" }, brandHero("سجّل دخولك لإدارة دعواتك وضيوفك"),
     h("div", { class: "card" }, h("label", { class: "f", text: "اسم المستخدم" }), u, h("label", { class: "f", text: "كلمة المرور" }), p, srv ? h("label", { class: "f", text: "رابط النظام" }) : null, srv, msg, btn,
       h("div", { class: "row", style: "justify-content:space-between;margin-top:10px" }, h("button", { class: "lk", text: "نسيت كلمة المرور؟", onclick: function () { forgotSheet(srvFrom(sid, srv)); } }), h("button", { class: "lk", text: "إنشاء حساب جديد", onclick: function () { ST.lm = "register"; render(); } }))),
-    h("div", { style: "text-align:center;margin:6px 0 30px" }, h("button", { class: "lk mu", text: "دخول المالك بالمفتاح السري", onclick: function () { ST.lm = "owner"; render(); } })));
+    h("div", { style: "height:30px" }));
 }
 function forgotSheet(e0) {
-  var sid = srvId() || e0, u = h("input", { type: "text", dir: "ltr", placeholder: "اسم المستخدم", autocapitalize: "none" }), ph = h("input", { type: "tel", dir: "ltr", placeholder: "رقم الجوال المسجّل" }), note = h("p", { class: "mu", text: "اكتب اسم المستخدم ورقم جوالك المسجّل. يصل الطلب للإدارة وترسل لك كلمة مرور جديدة على واتساب." }), md, done = false;
+  var sid = srvId() || e0, u = h("input", { type: "text", dir: "ltr", placeholder: "البريد الإلكتروني أو اسم المستخدم", autocapitalize: "none" }), ph = h("input", { type: "tel", dir: "ltr", placeholder: "رقم الجوال (للحسابات بلا بريد)", hidden: true }), note = h("p", { class: "mu", text: "اكتب بريدك الإلكتروني المسجّل (أو اسم المستخدم). سنرسل إليه كلمة مرور مؤقتة فوراً." }), md, done = false;
   var btn = h("button", { class: "btn", text: "إرسال الطلب", onclick: function () {
     if (!sid) { note.textContent = "أدخل رابط النظام أولاً من شاشة الدخول."; return; }
-    if (!u.value.trim() || ph.value.replace(/\D/g, "").length < 8) { note.textContent = "أدخل اسم المستخدم ورقم الجوال بشكل صحيح."; return; }
+    if (!u.value.trim()) { note.textContent = "أدخل البريد أو اسم المستخدم."; return; }
     var old = ST.conn; ST.conn = { e: sid, k: "" };
-    apost({ a: "forgot", u: u.value.trim(), phone: ph.value }).then(function (r) { ST.conn = old; if (!r.ok) { note.textContent = "تعذّر الإرسال."; return; } note.textContent = "تم إرسال طلبك للإدارة. إن كانت البيانات صحيحة ستصلك كلمة مرور جديدة على واتساب قريباً."; btn.hidden = true; if (BR_X.wa) wab.hidden = false; }).catch(function () { ST.conn = old; note.textContent = "تعذّر الاتصال بالنظام."; });
+    apost({ a: "forgot", u: u.value.trim(), phone: ph.value, site: location.href.split(/[?#]/)[0] + "?e=" + sid }).then(function (r) { ST.conn = old; if (!r.ok) { note.textContent = "تعذّر الإرسال."; return; } note.textContent = "إن كان الحساب موجوداً فقد أرسلنا كلمة مرور مؤقتة إلى بريده (تحقق من الرسائل غير المرغوبة أيضاً). إن لم تصلك خلال دقائق تواصل مع الإدارة."; btn.hidden = true; if (BR_X.wa) wab.hidden = false; }).catch(function () { ST.conn = old; note.textContent = "تعذّر الاتصال بالنظام."; });
   } });
   var wab = h("button", { class: "btn ghost", text: "تنبيه الإدارة على واتساب", hidden: true, onclick: function () { waOpen(BR_X.wa, "مرحباً، نسيت كلمة المرور. اسم المستخدم: " + u.value.trim()); } });
   md = openSheet("نسيت كلمة المرور؟", [note, u, ph, h("div", { class: "row", style: "margin-top:14px" }, btn, wab, h("button", { class: "btn ghost", text: "إغلاق", onclick: function () { md.remove(); } }))]);
 }
 function registerView() {
   var sid = srvId(); if (sid) pingBrand(sid);
-  var nm = h("input", { type: "text", placeholder: "الاسم الكامل" }), ph = h("input", { type: "tel", dir: "ltr", placeholder: "رقم الجوال (للتواصل واسترجاع كلمة المرور)" }), u = h("input", { type: "text", dir: "ltr", placeholder: "اسم المستخدم بالإنجليزية (مثال: omar)", autocapitalize: "none" }), p = h("input", { type: "password", autocomplete: "new-password", placeholder: "كلمة المرور (6 أحرف فأكثر)" }), msg = h("div", { class: "warn", hidden: true }), srv = sid ? null : srvField(), btn;
+  var nm = h("input", { type: "text", placeholder: "الاسم الكامل" }), ph = h("input", { type: "tel", dir: "ltr", placeholder: "رقم الجوال (للتواصل)" }), em = h("input", { type: "email", dir: "ltr", autocomplete: "email", placeholder: "البريد الإلكتروني (لاسترجاع كلمة المرور)" }), u = h("input", { type: "text", dir: "ltr", placeholder: "اسم المستخدم بالإنجليزية (مثال: omar)", autocapitalize: "none" }), p = h("input", { type: "password", autocomplete: "new-password", placeholder: "كلمة المرور (6 أحرف فأكثر)" }), msg = h("div", { class: "warn", hidden: true }), srv = sid ? null : srvField(), btn;
   if (ST.regDone) return h("div", { class: "wrap" }, brandHero("طلب التسجيل"), h("div", { class: "card", style: "text-align:center" }, h("div", { style: "font-size:42px" }, "✅"), h("h3", { text: "تم استلام طلبك" }), h("p", { class: "mu", text: "سنراجع طلبك ونعتمد حسابك، وتصلك رسالة على واتساب بمجرد الموافقة. بعدها تدخل وتُعبّئ تفاصيل دعوتك." }), BR_X.wa ? h("button", { class: "btn full", style: "margin-top:10px", text: "تواصل مع الإدارة على واتساب", onclick: function () { waOpen(BR_X.wa, "مرحباً، سجّلت حساباً جديداً في " + BR.n); } }) : null, h("button", { class: "btn ghost full", style: "margin-top:8px", text: "العودة لتسجيل الدخول", onclick: function () { ST.regDone = false; ST.lm = "login"; render(); } })));
   function go() {
     var e = srvFrom(sid, srv); msg.hidden = false;
     if (!e) { msg.textContent = "أدخل رابط النظام."; return; }
-    if (!nm.value.trim() || !u.value.trim() || !p.value || ph.value.replace(/\D/g, "").length < 8) { msg.textContent = "أكمل كل الحقول (رقم الجوال 8 أرقام فأكثر)."; return; }
+    if (!nm.value.trim() || !u.value.trim() || !p.value || !/^\S+@\S+\.\S{2,}$/.test(em.value.trim()) || ph.value.replace(/\D/g, "").length < 8) { msg.textContent = "أكمل كل الحقول (بريد صحيح، ورقم جوال 8 أرقام فأكثر)."; return; }
     msg.hidden = true; btn.disabled = true; btn.textContent = "جارٍ الإرسال…"; var old = ST.conn; ST.conn = { e: e, k: "" };
-    apost({ a: "register", name: nm.value.trim(), phone: ph.value, u: u.value.trim(), p: p.value }).then(function (r) {
+    apost({ a: "register", name: nm.value.trim(), phone: ph.value, email: em.value.trim(), u: u.value.trim(), p: p.value }).then(function (r) {
       ST.conn = old; btn.disabled = false; btn.textContent = "إرسال الطلب";
-      if (!r.ok) { msg.hidden = false; msg.textContent = { taken: "اسم المستخدم مستخدم، اختر اسماً آخر.", baduser: "اسم المستخدم: 3 إلى 30 حرفاً إنجليزياً أو أرقاماً.", short: "كلمة المرور 6 أحرف على الأقل.", badphone: "رقم الجوال غير صحيح.", limit: "محاولات كثيرة، حاول لاحقاً.", closed: "التسجيل مغلق حالياً. تواصل مع الإدارة." }[r.err] || "تعذّر الإرسال (" + r.err + ")"; return; }
+      if (!r.ok) { msg.hidden = false; msg.textContent = { taken: "اسم المستخدم مستخدم، اختر اسماً آخر.", baduser: "اسم المستخدم: 3 إلى 30 حرفاً إنجليزياً أو أرقاماً.", short: "كلمة المرور 6 أحرف على الأقل.", badphone: "رقم الجوال غير صحيح.", bademail: "البريد الإلكتروني غير صحيح.", emailtaken: "هذا البريد مسجّل من قبل. جرّب تسجيل الدخول.", limit: "محاولات كثيرة، حاول لاحقاً.", closed: "التسجيل مغلق حالياً. تواصل مع الإدارة." }[r.err] || "تعذّر الإرسال (" + r.err + ")"; return; }
       try { localStorage.setItem("adm_srv", e); } catch (x) {} ST.regDone = true; render();
     }).catch(function () { ST.conn = old; btn.disabled = false; btn.textContent = "إرسال الطلب"; msg.hidden = false; msg.textContent = "تعذّر الاتصال بالنظام."; });
   }
   btn = h("button", { class: "btn full", style: "margin-top:14px", text: "إرسال الطلب", onclick: go });
-  return h("div", { class: "wrap" }, brandHero("إنشاء حساب جديد"), h("div", { class: "card" }, h("label", { class: "f", text: "الاسم" }), nm, h("label", { class: "f", text: "رقم الجوال" }), ph, h("label", { class: "f", text: "اسم المستخدم" }), u, h("label", { class: "f", text: "كلمة المرور" }), p, srv ? h("label", { class: "f", text: "رابط النظام" }) : null, srv, msg, btn,
+  return h("div", { class: "wrap" }, brandHero("إنشاء حساب جديد"), h("div", { class: "card" }, h("label", { class: "f", text: "الاسم" }), nm, h("label", { class: "f", text: "رقم الجوال" }), ph, h("label", { class: "f", text: "البريد الإلكتروني" }), em, h("label", { class: "f", text: "اسم المستخدم" }), u, h("label", { class: "f", text: "كلمة المرور" }), p, srv ? h("label", { class: "f", text: "رابط النظام" }) : null, srv, msg, btn,
     h("p", { class: "mu", style: "margin:12px 0 0;font-size:13px", text: "بعد الإرسال تراجع الإدارة طلبك وتعتمده. وتُسلَّم لك رابط الدعوة بعد اعتماد دعوتك." })),
     h("div", { style: "text-align:center;margin:6px 0 30px" }, h("button", { class: "lk", text: "لدي حساب؟ تسجيل الدخول", onclick: function () { ST.lm = "login"; render(); } })));
 }
@@ -660,15 +673,15 @@ function loadAccs() { return aget("accs").then(function (r) { if (r.ok) { ST.acc
 function loginMsg(a, pw) { return "مرحباً " + (a.name || a.user) + " 👋\nلوحة إدارة دعواتك وضيوفك:\n" + adminUrl() + "\n\nاسم المستخدم: " + a.user + "\nكلمة المرور: " + pw + "\n\n(يمكنك تغيير كلمة المرور من القائمة بعد الدخول)"; }
 function stPill(a) { return h("span", { class: "pill " + (a.st === "1" ? "ok" : a.st === "p" ? "wait" : "bad"), text: a.role === "admin" ? "مدير" : a.st === "1" ? "نشط" : a.st === "p" ? "بانتظار الموافقة" : "موقوف" }); }
 function clientSheet(a) {
-  var isNew = !a, nm = h("input", { type: "text", value: a ? a.name : "", placeholder: "اسم العميل" }), ph = h("input", { type: "tel", dir: "ltr", value: a ? a.phone : "", placeholder: "رقم الجوال (مثال 0555123456)" }), us = h("input", { type: "text", dir: "ltr", value: a ? a.user : "", placeholder: "اسم المستخدم بالإنجليزية", autocapitalize: "none" }), pw = h("input", { type: "text", dir: "ltr", value: isNew ? genPw() : "", placeholder: isNew ? "" : "اتركها فارغة بدون تغيير" }), mx = h("input", { type: "number", min: "1", value: String(a ? a.max : (ST.set ? ST.set.defmax : 3)) }), au = h("input", { type: "checkbox" }), md;
+  var isNew = !a, nm = h("input", { type: "text", value: a ? a.name : "", placeholder: "اسم العميل" }), ph = h("input", { type: "tel", dir: "ltr", value: a ? a.phone : "", placeholder: "رقم الجوال (مثال 0555123456)" }), em = h("input", { type: "email", dir: "ltr", value: a ? (a.email || "") : "", placeholder: "البريد الإلكتروني (اختياري)" }), us = h("input", { type: "text", dir: "ltr", value: a ? a.user : "", placeholder: "اسم المستخدم بالإنجليزية", autocapitalize: "none" }), pw = h("input", { type: "text", dir: "ltr", value: isNew ? genPw() : "", placeholder: isNew ? "" : "اتركها فارغة بدون تغيير" }), mx = h("input", { type: "number", min: "1", value: String(a ? a.max : (ST.set ? ST.set.defmax : 3)) }), au = h("input", { type: "checkbox" }), md;
   au.checked = a ? !!a.autopub : !!(ST.set && ST.set.defauto); if (a) us.disabled = true;
-  md = openSheet(isNew ? "إضافة عميل" : "تعديل بيانات العميل", [h("label", { class: "f", text: "الاسم" }), nm, h("label", { class: "f", text: "رقم الجوال" }), ph, h("label", { class: "f", text: "اسم المستخدم" }), us, h("label", { class: "f", text: isNew ? "كلمة المرور" : "كلمة مرور جديدة (اختياري)" }), pw, h("label", { class: "f", text: "أقصى عدد دعوات" }), mx,
+  md = openSheet(isNew ? "إضافة عميل" : "تعديل بيانات العميل", [h("label", { class: "f", text: "الاسم" }), nm, h("label", { class: "f", text: "رقم الجوال" }), ph, h("label", { class: "f", text: "البريد الإلكتروني" }), em, h("label", { class: "f", text: "اسم المستخدم" }), us, h("label", { class: "f", text: isNew ? "كلمة المرور" : "كلمة مرور جديدة (اختياري)" }), pw, h("label", { class: "f", text: "أقصى عدد دعوات" }), mx,
     h("label", { class: "row", style: "gap:8px;margin:12px 0 0" }, au, h("span", { text: "ينشر دعواته بنفسه (يحصل على الرابط دون اعتمادي)" })),
     h("div", { class: "row", style: "margin-top:16px" }, h("button", { class: "btn", text: "حفظ", onclick: function () {
-      var o = { a: "accset", u: us.value.trim().toLowerCase(), name: nm.value.trim() || us.value.trim(), phone: ph.value, max: Number(mx.value) || 3, autopub: au.checked };
+      var o = { a: "accset", u: us.value.trim().toLowerCase(), name: nm.value.trim() || us.value.trim(), phone: ph.value, email: em.value.trim(), max: Number(mx.value) || 3, autopub: au.checked };
       if (pw.value) o.p = pw.value; if (isNew) o.approve = true;
       apost(o).then(function (r) {
-        if (!r.ok) { toast(r.err === "baduser" ? "اسم المستخدم: 3 إلى 30 حرفاً إنجليزياً أو أرقاماً" : r.err === "short" ? "كلمة المرور 6 أحرف على الأقل" : r.err === "needpass" ? "اكتب كلمة مرور" : "تعذّر الحفظ (" + r.err + ")", 1); return; }
+        if (!r.ok) { toast(r.err === "baduser" ? "اسم المستخدم: 3 إلى 30 حرفاً إنجليزياً أو أرقاماً" : r.err === "short" ? "كلمة المرور 6 أحرف على الأقل" : r.err === "needpass" ? "اكتب كلمة مرور" : r.err === "bademail" ? "البريد غير صحيح" : "تعذّر الحفظ (" + r.err + ")", 1); return; }
         md.remove(); if (isNew) { copyText(loginMsg({ user: o.u, name: o.name }, pw.value)); toast("أُضيف العميل ونُسخت رسالة الدخول"); if (ph.value) { sendCredsSheet({ user: o.u, name: o.name, phone: ph.value }, pw.value); } } else toast("تم الحفظ"); return loadAccs();
       });
     } }), h("button", { class: "btn ghost", text: "إلغاء", onclick: function () { md.remove(); } }))]);
@@ -688,7 +701,7 @@ function accView() {
     acts.appendChild(h("button", { class: "btn ghost sm", text: "كلمة مرور", onclick: function () { newPwFor(a); } }));
     if (a.role !== "admin" && a.st !== "p") acts.appendChild(h("button", { class: "btn ghost sm", text: a.st === "1" ? "إيقاف" : "تفعيل", onclick: function () { apost({ a: "accset", u: a.user, active: a.st !== "1" }).then(loadAccs); } }));
     acts.appendChild(h("button", { class: "btn red sm", text: a.st === "p" ? "رفض" : "حذف", onclick: function () { if (confirm(a.st === "p" ? "رفض الطلب وحذفه؟" : "حذف الحساب؟ تبقى دعواته وتعود إليك.")) apost({ a: "accdel", u: a.user }).then(function (r) { if (!r.ok) toast(r.err === "lastadmin" ? "لا يمكن حذف آخر مدير" : "تعذّر", 1); loadAccs(); }); } }));
-    w.appendChild(h("div", { class: "card cl" }, h("div", { class: "inv" }, h("div", { class: "grow" }, h("b", { text: a.name || a.user }), h("small", { class: "mu", style: "display:block;direction:ltr;text-align:right", text: (a.phone || "بدون جوال") + " · " + a.user })), h("div", { style: "text-align:left" }, stPill(a), h("small", { class: "mu", style: "display:block;margin-top:4px", text: a.role === "admin" ? "كل الصلاحيات" : a.n + " من " + a.max + " دعوات" }))),
+    w.appendChild(h("div", { class: "card cl" }, h("div", { class: "inv" }, h("div", { class: "grow" }, h("b", { text: a.name || a.user }), h("small", { class: "mu", style: "display:block;direction:ltr;text-align:right", text: (a.phone || "بدون جوال") + " · " + a.user + (a.email ? " · " + a.email : "") })), h("div", { style: "text-align:left" }, stPill(a), h("small", { class: "mu", style: "display:block;margin-top:4px", text: a.role === "admin" ? "كل الصلاحيات" : a.n + " من " + a.max + " دعوات" }))),
       a.reqreset ? h("div", { class: "warn", style: "margin:10px 0 0" }, "طلب إعادة تعيين كلمة المرور", h("button", { class: "btn sm", style: "margin-inline-start:8px", text: "إرسال كلمة جديدة", onclick: function () { newPwFor(a); } })) : null, acts));
   });
   if (!L.length && !ST.accErr) w.appendChild(h("div", { class: "empty", text: "لا يوجد عملاء بعد." }));
@@ -713,14 +726,16 @@ function setView() {
     h("button", { class: "btn full", style: "margin-top:12px", text: "حفظ", onclick: function () { apost({ a: "settingset", reg: rg.checked, wa: wa.value.trim(), cc: cc.value.replace(/\D/g, "") || "966", defmax: Number(dm.value) || 3, defauto: da.checked }).then(function (r) { if (!r.ok) { toast("تعذّر الحفظ", 1); return; } S.reg = rg.checked; S.wa = wa.value.trim(); S.cc = cc.value.replace(/\D/g, "") || "966"; S.defmax = Number(dm.value) || 3; S.defauto = da.checked; BR_X.cc = S.cc; toast("تم الحفظ"); }); } })));
   w.appendChild(h("div", { class: "card" }, h("h3", { text: "روابط للعملاء" }), h("p", { class: "mu", style: "margin:0 0 8px", text: "أرسلها للعميل. رابط الدخول لمن لديه حساب، ورابط التسجيل لمن يريد طلب حساب جديد." }),
     h("div", { class: "linkbox", text: adminUrl() }), h("div", { class: "row", style: "margin:8px 0 12px" }, h("button", { class: "btn ghost sm", text: "نسخ رابط الدخول", onclick: function () { copyText(adminUrl()); } })), h("div", { class: "linkbox", text: regUrl() }), h("div", { class: "row", style: "margin-top:8px" }, h("button", { class: "btn ghost sm", text: "نسخ رابط التسجيل", onclick: function () { copyText(regUrl()); } }))));
-  var ou = h("input", { type: "text", dir: "ltr", value: ST.conn.user || "", placeholder: "اسم مستخدم المالك", autocapitalize: "none" }), op = h("input", { type: "text", dir: "ltr", placeholder: "كلمة المرور (6 أحرف فأكثر)" });
+  var ou = h("input", { type: "text", dir: "ltr", value: ST.conn.user || "", placeholder: "اسم مستخدم المالك", autocapitalize: "none" }), op = h("input", { type: "text", dir: "ltr", placeholder: "كلمة المرور (6 أحرف فأكثر)" }), oe = h("input", { type: "email", dir: "ltr", placeholder: "بريدك (لاسترجاع كلمة المرور)" });
   if (ST.conn.owner) {
     var o1 = h("input", { type: "password", placeholder: "كلمة المرور الحالية" }), o2 = h("input", { type: "password", placeholder: "الجديدة (6 أحرف فأكثر)" });
     w.appendChild(h("div", { class: "card" }, h("h3", { text: "حسابي (المالك)" }), h("p", { class: "mu", style: "margin:0 0 6px", text: "أنت داخل باسم المستخدم: " + ST.conn.user }), o1, o2, h("button", { class: "btn full", style: "margin-top:10px", text: "تغيير كلمة المرور", onclick: function () { apost({ a: "chpass", old: o1.value, nw: o2.value }).then(function (r) { if (r.ok) { toast("تم تغيير كلمة المرور"); o1.value = o2.value = ""; } else toast(r.err === "short" ? "كلمة المرور قصيرة" : "كلمة المرور الحالية خطأ", 1); }); } })));
   } else {
-    w.appendChild(h("div", { class: "card" }, h("h3", { text: "دخول المالك بكلمة مرور" }), h("p", { class: "mu", style: "margin:0 0 6px", text: "أنت داخل الآن بالمفتاح السري. أنشئ اسم مستخدم وكلمة مرور لتدخل بهما من أي جهاز. يبقى المفتاح السري للطوارئ." }), h("label", { class: "f", text: "اسم المستخدم" }), ou, h("label", { class: "f", text: "كلمة المرور" }), op,
-      h("button", { class: "btn full", style: "margin-top:10px", text: "إنشاء حساب المالك", onclick: function () { apost({ a: "ownerset", u: ou.value.trim().toLowerCase(), p: op.value, name: "المالك" }).then(function (r) { if (r.ok) { toast("تم. ادخل من الآن باسم المستخدم وكلمة المرور"); } else toast(r.err === "baduser" ? "اسم المستخدم: 3 إلى 30 حرفاً إنجليزياً أو أرقاماً" : r.err === "short" ? "كلمة المرور قصيرة" : r.err === "taken" ? "اسم مستخدم محجوز" : "تعذّر (" + r.err + ")", 1); }); } })));
+    w.appendChild(h("div", { class: "card" }, h("h3", { text: "دخول المالك بكلمة مرور" }), h("p", { class: "mu", style: "margin:0 0 6px", text: "أنت داخل الآن بالمفتاح السري. أنشئ اسم مستخدم وكلمة مرور لتدخل بهما من أي جهاز. يبقى المفتاح السري للطوارئ." }), h("label", { class: "f", text: "اسم المستخدم" }), ou, h("label", { class: "f", text: "البريد الإلكتروني" }), oe, h("label", { class: "f", text: "كلمة المرور" }), op,
+      h("button", { class: "btn full", style: "margin-top:10px", text: "إنشاء حساب المالك", onclick: function () { apost({ a: "ownerset", u: ou.value.trim().toLowerCase(), p: op.value, email: oe.value.trim(), name: "المالك" }).then(function (r) { if (r.ok) { toast("تم. ادخل من الآن باسم المستخدم وكلمة المرور"); } else toast(r.err === "baduser" ? "اسم المستخدم: 3 إلى 30 حرفاً إنجليزياً أو أرقاماً" : r.err === "short" ? "كلمة المرور قصيرة" : r.err === "taken" ? "اسم مستخدم محجوز" : "تعذّر (" + r.err + ")", 1); }); } })));
   }
+  w.appendChild(h("div", { class: "card" }, h("h3", { text: "ربط الموقع للعملاء (مرة واحدة)" }), h("p", { class: "mu", style: "margin:0 0 8px", text: "ليفتح العميل رابط الموقع العادي فتظهر له شاشة الدخول والتسجيل مباشرة: نزّل ملف config.json وارفعه على GitHub بجانب admin.html." }),
+    h("div", { class: "row" }, h("button", { class: "btn ghost sm", text: "تنزيل config.json", onclick: function () { var bl = new Blob([JSON.stringify({ srv: ST.conn.e })], { type: "application/json" }), a2 = document.createElement("a"); a2.href = URL.createObjectURL(bl); a2.download = "config.json"; document.body.appendChild(a2); a2.click(); a2.remove(); } }))));
   w.appendChild(h("button", { class: "btn full", style: "background:#7a2a2a;margin-bottom:12px", text: "تسجيل الخروج", onclick: logout }), h("div", { class: "card" }, h("h3", { text: "المظهر والنظام" }), h("div", { class: "row" }, h("button", { class: "btn ghost sm", text: theme() === "dark" ? "المظهر الفاتح" : "المظهر الداكن", onclick: toggleTheme }), h("button", { class: "btn ghost sm", text: "تسجيل الخروج", onclick: logout })), verLine()));
   return w;
 }
@@ -1246,7 +1261,7 @@ function scanner() {
 }
 function verLine() {
   var p = h("p", { class: "mu", style: "text-align:center;font-size:12px;margin:18px 0 6px", text: "إصدار اللوحة 18 · الخادم … · صفحة الدعوة …" });
-  aget("ping").then(function (r) { var v = r.ver || 1; p.textContent = "إصدار اللوحة 18 · الخادم " + v + (v < 10 ? " (قديم – حدّثه)" : " ✓") + " · صفحة الدعوة …"; if (v < 5) p.style.color = "#9a2f2f"; fetch(ST.base + (ST.base.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now(), { cache: "no-store" }).then(function (x) { return x.text(); }).then(function (t) { var m = /inv-version:(\d+)/.exec(t), iv = m ? +m[1] : 0; p.textContent = "إصدار اللوحة 18 · الخادم " + v + (v < 5 ? " (قديم – حدّثه)" : " ✓") + " · صفحة الدعوة " + iv + (iv < 15 ? " (قديمة – ارفع index.html)" : " ✓"); if (iv < 15) p.style.color = "#9a2f2f"; }).catch(function () {}); }).catch(function () {});
+  aget("ping").then(function (r) { var v = r.ver || 1; p.textContent = "إصدار اللوحة 18 · الخادم " + v + (v < 11 ? " (قديم – حدّثه)" : " ✓") + " · صفحة الدعوة …"; if (v < 5) p.style.color = "#9a2f2f"; fetch(ST.base + (ST.base.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now(), { cache: "no-store" }).then(function (x) { return x.text(); }).then(function (t) { var m = /inv-version:(\d+)/.exec(t), iv = m ? +m[1] : 0; p.textContent = "إصدار اللوحة 18 · الخادم " + v + (v < 5 ? " (قديم – حدّثه)" : " ✓") + " · صفحة الدعوة " + iv + (iv < 15 ? " (قديمة – ارفع index.html)" : " ✓"); if (iv < 15) p.style.color = "#9a2f2f"; }).catch(function () {}); }).catch(function () {});
   var box = h("div", { style: "text-align:center" }, p, h("button", { class: "btn ghost sm", text: "فحص الاتصال بالخادم", onclick: function () {
     var pre = h("pre", { style: "white-space:pre-wrap;direction:ltr;text-align:left;font-size:11px;word-break:break-all;margin:8px 0" }); pre.textContent = "جارٍ الفحص…"; box.appendChild(pre);
     var u = apiUrl(), out = "رابط الخادم المستخدم: …" + u.slice(-34) + "\n\n";
@@ -1299,6 +1314,7 @@ render();
 if ("serviceWorker" in navigator && /^https?:/.test(location.protocol)) { window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); }); }
 setTimeout(function () { var sl = $("#spl"); if (sl) { window.__spl = 1; sl.classList.add("out"); setTimeout(function () { sl.remove(); }, 500); } }, 9000);
 if (ST.conn) boot();
+else if (!srvId()) { fetch("config.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (c) { if (c && /^[A-Za-z0-9_\-]{20,}$/.test(c.srv || "")) { try { localStorage.setItem("adm_srv", c.srv); } catch (e) {} } render(); }).catch(function () { render(); }); }
 setInterval(function () { if (!document.hidden && ST.conn && ST.conn.acct && !$(".modal")) { var wd = isDraft(); refreshList().then(function () { if (wd !== isDraft()) render(); }).catch(function () {}); } if (!document.hidden && ST.conn && isOwnerUI() && ST.tab !== "acc" && !$(".modal")) loadAccs(); if (document.hidden || !ST.conn || !ST.id || ST.pending || $(".modal")) return; if (ST.tab === "guests") loadState(); else aget("state", { i: ST.id }).then(function (r) { if (r.ok && !ST.pending) { ST.resp = r.resp; setBadge(); } }).catch(function () {}); }, 30000);
 </script>
 </body></html>
