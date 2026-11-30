@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><!-- inv-version:14 --><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta property="og:type" content="website">
+<html lang="ar" dir="rtl"><head><!-- inv-version:15 --><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta property="og:type" content="website">
 <meta property="og:site_name" content="دعوة زفاف">
 <meta property="og:locale" content="ar_AR">
 <meta property="og:title" content="💍 دعوة زفاف — يسرّنا حضوركم">
@@ -1324,7 +1324,7 @@ window.__boot = function (REMOTE) {
   var done = false, t = setTimeout(function () { if (!done && cache) { done = true; go(cache.cfg, cache.guests && cache.guests[G]); } }, 6000);
   fetch(EP + "?a=get&i=" + I + (G ? "&g=" + G : "") + (cache ? "&v=" + cache.updated : "")).then(function (r) { return r.json(); }).then(function (j) {
     if (done) return; done = true; clearTimeout(t);
-    if (!j.ok) { if (j.err === "private") { spm("هذه الدعوة خاصة بالمدعوين فقط. افتح الرابط الشخصي الذي وصلك من العروسين."); return; } fail(); return; }
+    if (!j.ok) { if (j.err === "draft") { spm("هذه الدعوة قيد التجهيز ولم تُنشر بعد. سيصلك الرابط عندما تكون جاهزة."); return; } if (j.err === "private") { spm("هذه الدعوة خاصة بالمدعوين فقط. افتح الرابط الشخصي الذي وصلك من العروسين."); return; } fail(); return; }
     var cfg = j.same && cache ? cache.cfg : j.cfg;
     try { var c = { updated: j.updated, cfg: cfg, guests: (cache && cache.guests) || {} }; if (G && j.guest) c.guests[G] = j.guest; localStorage.setItem(CK, JSON.stringify(c)); } catch (x) {}
     go(cfg, j.guest);
