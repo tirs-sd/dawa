@@ -4,6 +4,9 @@
  * غيّر المفتاح السري أدناه، ثم: نشر ← نشر كتطبيق ويب ← الوصول: أي شخص.
  */
 var ADMIN_KEY = "غيّر-هذا-المفتاح-السري";   // ← مفتاح لوحة العريس (اختر كلمة طويلة)
+var BRAND_NAME = "دعوتي";                    // ← اسم منصتك (يظهر في اللوحة وشاشة البداية)
+var BRAND_SUB = "إدارة دعوات الزفاف";         // ← السطر الصغير تحت الاسم
+var BRAND_LOGO = "";                         // ← (اختياري) رابط صورة شعارك الدائرية؛ فارغ = شعار الخاتمين
 var CHUNK = 45000;                           // حد الخلية في Google Sheets = 50000
 
 function out_(o) {
@@ -20,7 +23,19 @@ function S_RSP() { return sheet_("Responses", ["ts", "inv", "gid", "name", "stat
 
 function S_STF() { return sheet_("Staff", ["inv", "key"]); }
 function staffKey_(inv) { var v = S_STF().getDataRange().getValues(); for (var r = 1; r < v.length; r++) if (String(v[r][0]) === inv) return String(v[r][1]); return ""; }
-function canInv_(k, inv) { if (isAdmin_(k)) return true; var sk = staffKey_(String(inv || "")); return !!sk && String(k || "") === sk; }
+function staffPerm_(inv) { var v = S_STF().getDataRange().getValues(); for (var r = 1; r < v.length; r++) if (String(v[r][0]) === inv) return String(v[r][2] || ""); return ""; }
+function S_ACC() { return sheet_("Accounts", ["user", "salt", "hash", "name", "max", "active", "created"]); }
+function S_SES() { return sheet_("Sessions", ["token", "user", "exp"]); }
+function S_OWN() { return sheet_("Owners", ["inv", "user"]); }
+function hash_(salt, pw) { return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + "|" + pw, Utilities.Charset.UTF_8)); }
+function accGet_(u) { var v = S_ACC().getDataRange().getValues(); for (var r = 1; r < v.length; r++) if (String(v[r][0]) === u) return { row: r + 1, user: u, salt: String(v[r][1]), hash: String(v[r][2]), name: String(v[r][3]), max: Number(v[r][4]) || 0, active: String(v[r][5]) !== "0", created: String(v[r][6] || "") }; return null; }
+function sessUser_(k) { k = String(k || ""); if (k.length < 24) return ""; var v = S_SES().getDataRange().getValues(); for (var r = 1; r < v.length; r++) if (String(v[r][0]) === k) { if (Number(v[r][2]) < Date.now()) return ""; var a = accGet_(String(v[r][1])); return a && a.active ? a.user : ""; } return ""; }
+function killSessions_(u) { var s = S_SES(), v = s.getDataRange().getValues(); for (var r = v.length - 1; r >= 1; r--) if (String(v[r][1]) === u || Number(v[r][2]) < Date.now()) s.deleteRow(r + 1); }
+function ownerOf_(inv) { var v = S_OWN().getDataRange().getValues(); for (var r = 1; r < v.length; r++) if (String(v[r][0]) === inv) return String(v[r][1]); return ""; }
+function setOwner_(inv, u) { var s = S_OWN(), v = s.getDataRange().getValues(); for (var r = v.length - 1; r >= 1; r--) if (String(v[r][0]) === inv) s.deleteRow(r + 1); if (u) s.appendRow([inv, u]); }
+function ownedCount_(u) { var v = S_OWN().getDataRange().getValues(), n = 0; for (var r = 1; r < v.length; r++) if (String(v[r][1]) === u) n++; return n; }
+function isOwner_(k, inv) { var u = sessUser_(k); return !!u && ownerOf_(String(inv || "")) === u; }
+function canInv_(k, inv) { if (isAdmin_(k) || isOwner_(k, inv)) return true; var sk = staffKey_(String(inv || "")); return !!sk && String(k || "") === sk; }
 function newKey_() { var c = "abcdefghjkmnpqrstuvwxyz23456789", o = ""; for (var i = 0; i < 16; i++) o += c.charAt(Math.floor(Math.random() * c.length)); return o; }
 function isAdmin_(k) { return String(k || "") === ADMIN_KEY && ADMIN_KEY.indexOf("غيّر") !== 0; }
 function clip_(v, n) { return String(v == null ? "" : v).slice(0, n); }
@@ -67,7 +82,7 @@ function latestResp_(inv) {
 function doGet(e) {
   var p = (e && e.parameter) || {}, a = p.a || "get";
   try {
-    if (a === "ping") return out_({ ok: true, admin: isAdmin_(p.k), inv: p.i ? canInv_(p.k, p.i) : false });
+    if (a === "ping") return out_({ ok: true, ver: 8, brand: { n: BRAND_NAME, s: BRAND_SUB, l: BRAND_LOGO }, admin: isAdmin_(p.k), acct: (function () { var u = sessUser_(p.k), a = u && accGet_(u); return a ? { user: u, name: a.name, max: a.max, n: ownedCount_(u) } : null; })(), inv: p.i ? canInv_(p.k, p.i) : false, perm: (p.i && !isAdmin_(p.k) && !isOwner_(p.k, p.i) && canInv_(p.k, p.i)) ? staffPerm_(String(p.i)) : "" });
     if (a === "get") {
       var id = String(p.i || ""), inv = readInv_(id);
       if (!inv || !inv.cfg) return out_({ ok: false, err: "notfound" });
@@ -101,16 +116,24 @@ function doGet(e) {
       return out_({ ok: true, list: wl.slice(0, 40) });
     }
     if ((a === "full" || a === "state") && canInv_(p.k, p.i)) { /* staff or admin */ }
+    else if (a === "list" && sessUser_(p.k)) { /* account */ }
+    else if (a === "staff" && isOwner_(p.k, p.i)) { /* account owner */ }
     else if (!isAdmin_(p.k)) return out_({ ok: false, err: "auth" });
-    if (a === "staff") { var sk0 = staffKey_(String(p.i || "")); return out_({ ok: true, key: sk0 }); }
+    if (a === "accs") {
+      var av = S_ACC().getDataRange().getValues(), al = [];
+      for (var ar = 1; ar < av.length; ar++) al.push({ user: String(av[ar][0]), name: String(av[ar][3]), max: Number(av[ar][4]) || 0, active: String(av[ar][5]) !== "0", created: String(av[ar][6] || ""), n: ownedCount_(String(av[ar][0])) });
+      return out_({ ok: true, list: al });
+    }
+    if (a === "staff") { var sk0 = staffKey_(String(p.i || "")); return out_({ ok: true, key: sk0, perm: staffPerm_(String(p.i || "")) }); }
     if (a === "list") {
-      var vs = S_INV().getDataRange().getValues(), list = [], r2;
+      var vs = S_INV().getDataRange().getValues(), list = [], r2, me = isAdmin_(p.k) ? "" : sessUser_(p.k), om = {}, ov = S_OWN().getDataRange().getValues();
+      for (var oi = 1; oi < ov.length; oi++) om[String(ov[oi][0])] = String(ov[oi][1]);
       for (r2 = 1; r2 < vs.length; r2++) {
         var js = ""; for (var c = 2; c < vs[r2].length; c++) js += String(vs[r2][c] || "");
         var cf = {}; try { cf = JSON.parse(js); } catch (x) {}
-        var iid = String(vs[r2][0]), gl = guestsOf_(iid), lm = latestResp_(iid), yes = 0, no = 0, ppl = 0, kk;
+        var iid = String(vs[r2][0]); if (me && om[iid] !== me) continue; var gl = guestsOf_(iid), lm = latestResp_(iid), yes = 0, no = 0, ppl = 0, kk;
         for (kk in lm) { if (lm[kk].status === "yes") { yes++; ppl += lm[kk].count || 1; } else if (lm[kk].status === "no") no++; }
-        list.push({ id: iid, updated: String(vs[r2][1]), groom: cf.groom, bride: cf.bride, start: cf.start, theme: cf.theme, hero: cf.hero, guests: gl.length, yes: yes, no: no, people: ppl });
+        list.push({ owner: om[iid] || "", id: iid, updated: String(vs[r2][1]), groom: cf.groom, bride: cf.bride, start: cf.start, theme: cf.theme, hero: cf.hero, guests: gl.length, yes: yes, no: no, people: ppl });
       }
       return out_({ ok: true, list: list });
     }
@@ -138,25 +161,72 @@ function doPost(e) {
       S_RSP().appendRow([Date.now(), inv, clip_(d.g, 20), clip_(d.name, 80), st, st === "yes" ? Math.max(1, Math.min(30, Number(d.count) || 1)) : 0, clip_(d.msg, 600)]);
       return out_({ ok: true });
     }
+    if (a === "login") {
+      var lu = String(d.u || "").trim().toLowerCase().slice(0, 40), la = accGet_(lu), cc = CacheService.getScriptCache(), fk = "lf_" + lu, fails = Number(cc.get(fk) || 0);
+      if (fails >= 5) return out_({ ok: false, err: "locked" });
+      if (!la || !la.active || hash_(la.salt, String(d.p || "")) !== la.hash) { cc.put(fk, String(fails + 1), 600); Utilities.sleep(800); return out_({ ok: false, err: "login" }); }
+      cc.remove(fk);
+      var tok = newKey_() + newKey_(); S_SES().appendRow([tok, lu, Date.now() + 30 * 86400000]);
+      return out_({ ok: true, token: tok, user: lu, name: la.name, max: la.max });
+    }
+    if (a === "logout") { var ss0 = S_SES(), sv0 = ss0.getDataRange().getValues(); for (var s0 = sv0.length - 1; s0 >= 1; s0--) if (String(sv0[s0][0]) === String(d.k || "")) ss0.deleteRow(s0 + 1); return out_({ ok: true }); }
+    if (a === "chpass") {
+      var cu = sessUser_(d.k), ca = cu && accGet_(cu), np = String(d.nw || "");
+      if (!ca || hash_(ca.salt, String(d.old || "")) !== ca.hash) return out_({ ok: false, err: "login" });
+      if (np.length < 6) return out_({ ok: false, err: "short" });
+      var csalt = newKey_(); S_ACC().getRange(ca.row, 2, 1, 2).setValues([[csalt, hash_(csalt, np)]]);
+      return out_({ ok: true });
+    }
+    if (a === "accset" || a === "accdel" || a === "assign") {
+      if (!isAdmin_(d.k)) return out_({ ok: false, err: "auth" });
+      if (a === "assign") {
+        var tu = String(d.u || "").trim().toLowerCase();
+        if (!readInv_(String(d.i || ""))) return out_({ ok: false, err: "notfound" });
+        if (tu && !accGet_(tu)) return out_({ ok: false, err: "noacc" });
+        setOwner_(String(d.i), tu); return out_({ ok: true });
+      }
+      var au = String(d.u || "").trim().toLowerCase(), ex = /^[a-z0-9._-]{3,30}$/.test(au) ? accGet_(au) : null;
+      if (!/^[a-z0-9._-]{3,30}$/.test(au)) return out_({ ok: false, err: "baduser" });
+      if (a === "accdel") {
+        if (ex) S_ACC().deleteRow(ex.row);
+        killSessions_(au); var ov2 = S_OWN().getDataRange().getValues(); for (var o2 = ov2.length - 1; o2 >= 1; o2--) if (String(ov2[o2][1]) === au) S_OWN().deleteRow(o2 + 1);
+        return out_({ ok: true });
+      }
+      var pw = String(d.p || ""); if (pw && pw.length < 6) return out_({ ok: false, err: "short" });
+      if (!ex && !pw) return out_({ ok: false, err: "needpass" });
+      var salt = ex ? ex.salt : newKey_(), hs = ex ? ex.hash : "";
+      if (pw) { salt = newKey_(); hs = hash_(salt, pw); }
+      var row = [au, salt, hs, clip_(d.name != null ? d.name : (ex ? ex.name : au), 60), Math.max(1, Math.min(500, Number(d.max != null ? d.max : (ex ? ex.max : 3)) || 3)), (d.active != null ? d.active : (ex ? ex.active : true)) ? "1" : "0", ex ? "" : String(Date.now())];
+      var sa = S_ACC();
+      if (ex) { row[6] = ex.created; sa.getRange(ex.row, 1, 1, 7).setValues([row]); } else sa.appendRow(row);
+      if (ex && (pw || row[5] === "0")) killSessions_(au);
+      return out_({ ok: true });
+    }
     var id = String(d.i || "");
-    if (!(canInv_(d.k, id) && (a === "save" || a === "guests" || a === "checkin")) && !isAdmin_(d.k)) return out_({ ok: false, err: "auth" });
+    var own = isAdmin_(d.k) || isOwner_(d.k, id), newByUser = a === "save" && !own && !!sessUser_(d.k) && !readInv_(id);
+    var sp = (!own && canInv_(d.k, id)) ? staffPerm_(id) : "";
+    if (!own && !newByUser && !(canInv_(d.k, id) && (a === "checkin" || (a === "guests" && sp.indexOf("g") >= 0) || (a === "save" && sp.indexOf("e") >= 0)))) return out_({ ok: false, err: "auth" });
     if (a === "staffset") {
       if (!readInv_(id)) return out_({ ok: false, err: "notfound" });
       var ss = S_STF(), vs = ss.getDataRange().getValues(), rr;
-      for (rr = vs.length; rr >= 2; rr--) if (String(vs[rr - 1][0]) === id) ss.deleteRow(rr);
-      var nk = d.off ? "" : newKey_(); if (nk) ss.appendRow([id, nk]);
-      return out_({ ok: true, key: nk });
+      var pm = String(d.perm || "").replace(/[^ge]/g, ""), oldk = "", oldp = "";
+      for (rr = vs.length; rr >= 2; rr--) if (String(vs[rr - 1][0]) === id) { oldk = String(vs[rr - 1][1]); oldp = String(vs[rr - 1][2] || ""); ss.deleteRow(rr); }
+      var nk = d.off ? "" : (d.keep && oldk ? oldk : newKey_()); if (!d.perm && d.keep) pm = oldp; if (!d.keep && d.perm == null) pm = "";
+      if (nk) ss.appendRow([id, nk, pm]);
+      return out_({ ok: true, key: nk, perm: nk ? pm : "" });
     }
     if (a === "save") {
       if (!validId_(id)) return out_({ ok: false, err: "badid" });
-      if (!isAdmin_(d.k) && !readInv_(id)) return out_({ ok: false, err: "auth" });
-      var upd = writeInv_(id, d.cfg);
+      var nu = "";
+      if (newByUser) { nu = sessUser_(d.k); var na = accGet_(nu); if (ownedCount_(nu) >= (na ? na.max : 0)) return out_({ ok: false, err: "limit" }); }
+      else if (!isAdmin_(d.k) && !readInv_(id)) return out_({ ok: false, err: "auth" });
+      var upd = writeInv_(id, d.cfg); if (nu) setOwner_(id, nu);
       return out_({ ok: true, updated: upd });
     }
     if (a === "del") {
       var iv = readInv_(id);
       if (iv) S_INV().deleteRow(iv.row);
-      [[S_GST(), 0], [S_RSP(), 1], [S_STF(), 0]].forEach(function (x) {
+      [[S_GST(), 0], [S_RSP(), 1], [S_STF(), 0], [S_OWN(), 0]].forEach(function (x) {
         var v = x[0].getDataRange().getValues();
         for (var r = v.length - 1; r >= 1; r--) if (String(v[r][x[1]]) === id) x[0].deleteRow(r + 1);
       });

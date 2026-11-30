@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><!-- inv-version:13 --><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta property="og:type" content="website">
+<html lang="ar" dir="rtl"><head><!-- inv-version:14 --><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta property="og:type" content="website">
 <meta property="og:site_name" content="دعوة زفاف">
 <meta property="og:locale" content="ar_AR">
 <meta property="og:title" content="💍 دعوة زفاف — يسرّنا حضوركم">
@@ -1315,14 +1315,16 @@ window.__boot = function (REMOTE) {
   var EP = "https://script.google.com/macros/s/" + E + "/exec", CK = "inv_cache_" + I, cache = null;
   try { cache = JSON.parse(localStorage.getItem(CK) || "null"); } catch (x) {}
   var sp = document.createElement("div");
-  sp.id = "splash"; sp.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:#fffaf0;color:#8d6c25;font:500 18px Tajawal,sans-serif;direction:rtl";
-  sp.textContent = "جارٍ تحميل الدعوة…"; document.body.appendChild(sp);
-  function go(cfg, guest) { if (sp.parentNode) sp.parentNode.removeChild(sp); window.__boot({ cfg: cfg, guest: guest, i: I, g: G, ep: EP }); }
-  function fail() { sp.textContent = "تعذّر فتح الدعوة. تأكد من الإنترنت وأعد المحاولة، أو اطلب الرابط من صاحب الدعوة."; }
+  sp.id = "splash"; sp.setAttribute("role", "status"); sp.setAttribute("aria-label", "تحميل الدعوة");
+  var sst = document.createElement("style"); sst.textContent = "#splash{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 42%,#fffdf6,#f7ecd6 70%,#efdfba);color:#a07c2c;font:500 17px Tajawal,sans-serif;direction:rtl;text-align:center;transition:opacity .5s ease}#splash.out{opacity:0;pointer-events:none}#splash .sp-in{display:flex;flex-direction:column;align-items:center;gap:22px;padding:0 28px;animation:spIn .8s ease both}#splash svg{width:104px;height:104px;animation:spFloat 2.6s ease-in-out infinite}#splash .sp-bar{display:block;width:120px;height:2px;background:rgba(160,124,44,.22);border-radius:2px;overflow:hidden;position:relative}#splash .sp-bar:after{content:'';position:absolute;inset:0 auto 0 0;width:40%;background:linear-gradient(90deg,transparent,#c9a24a,transparent);animation:spBar 1.4s ease-in-out infinite}#splash p{margin:0;line-height:1.9;max-width:320px}@keyframes spIn{from{opacity:0;transform:translateY(8px)}}@keyframes spFloat{50%{transform:translateY(-5px) scale(1.03)}}@keyframes spBar{from{left:-40%}to{left:100%}}"; document.head.appendChild(sst);
+  sp.innerHTML = '<div class="sp-in"><svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="36" cy="54" r="22"/><circle cx="60" cy="54" r="22"/><path d="M48 14l7 8-7 8-7-8z" fill="currentColor" fill-opacity=".85"/></svg><i class="sp-bar"></i><p id="spmsg"></p></div>'; document.body.appendChild(sp);
+  function spm(t) { var m = sp.querySelector("#spmsg"); if (m) m.textContent = t; var b = sp.querySelector(".sp-bar"); if (b) b.style.display = "none"; }
+  function go(cfg, guest) { sp.classList.add("out"); setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 600); window.__boot({ cfg: cfg, guest: guest, i: I, g: G, ep: EP }); }
+  function fail() { spm("تعذّر فتح الدعوة. تأكد من الإنترنت وأعد المحاولة، أو اطلب الرابط من صاحب الدعوة."); }
   var done = false, t = setTimeout(function () { if (!done && cache) { done = true; go(cache.cfg, cache.guests && cache.guests[G]); } }, 6000);
   fetch(EP + "?a=get&i=" + I + (G ? "&g=" + G : "") + (cache ? "&v=" + cache.updated : "")).then(function (r) { return r.json(); }).then(function (j) {
     if (done) return; done = true; clearTimeout(t);
-    if (!j.ok) { if (j.err === "private") { sp.textContent = "هذه الدعوة خاصة بالمدعوين فقط. افتح الرابط الشخصي الذي وصلك من العروسين."; return; } fail(); return; }
+    if (!j.ok) { if (j.err === "private") { spm("هذه الدعوة خاصة بالمدعوين فقط. افتح الرابط الشخصي الذي وصلك من العروسين."); return; } fail(); return; }
     var cfg = j.same && cache ? cache.cfg : j.cfg;
     try { var c = { updated: j.updated, cfg: cfg, guests: (cache && cache.guests) || {} }; if (G && j.guest) c.guests[G] = j.guest; localStorage.setItem(CK, JSON.stringify(c)); } catch (x) {}
     go(cfg, j.guest);
