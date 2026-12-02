@@ -625,6 +625,7 @@ function loginView() {
     apost({ a: "login", u: u.value.trim(), p: p.value }).then(function (r) {
       btn.disabled = false; btn.textContent = "دخول";
       if (!r.ok) { ST.conn = null; msg.hidden = false; msg.textContent = { locked: "محاولات كثيرة خاطئة. انتظر 10 دقائق ثم أعد المحاولة.", pending: "حسابك بانتظار موافقة الإدارة. سنتواصل معك فور اعتماده.", suspended: "حسابك موقوف. تواصل مع الإدارة.", login: "اسم المستخدم أو كلمة المرور غير صحيحة. إن نسيتها اضغط «نسيت كلمة المرور»." }[r.err] || "تعذّر الدخول (" + r.err + ")"; return; }
+      if (r.role === undefined) { ST.conn = null; msg.hidden = false; msg.textContent = "رابط النظام هذا يشير إلى نسخة قديمة من الخادم. أدخل رابط /exec الصحيح للنشر المحدَّث، أو حدّث هذا النشر بإصدار جديد."; btn.disabled = false; btn.textContent = "دخول"; return; }
       ST.conn = r.role === "admin" ? { e: e, k: r.token, user: r.user, name: r.name, owner: 1 } : { e: e, k: r.token, acct: { user: r.user, name: r.name, max: r.max } };
       try { localStorage.setItem("adm_conn", JSON.stringify(ST.conn)); localStorage.setItem("adm_srv", e); } catch (x) {} boot();
     }).catch(function () { btn.disabled = false; btn.textContent = "دخول"; ST.conn = null; msg.hidden = false; msg.textContent = "تعذّر الاتصال بالنظام. تحقق من الإنترنت."; });
